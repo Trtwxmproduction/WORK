@@ -135,7 +135,7 @@ export default function App() {
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showAI && <AIModal onClose={() => setShowAI(false)} />}
       {showTpl && <TemplateModal onClose={() => setShowTpl(false)} />}
-      <div className="version">{tl.video.length + tl.audio.length + tl.text.length} clips · VibeCut AI 0.2</div>
+      <div className="version">{tl.video.length + tl.audio.length + tl.text.length} clips · VIBECUT BY TRTWXM 0.2</div>
     </div>
   )
 }
