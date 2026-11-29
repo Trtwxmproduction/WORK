@@ -361,7 +361,7 @@ export default function Preview() {
         if (!el.paused) el.pause()
         continue
       }
-      el.playbackRate = c.speed
+      el.playbackRate = Math.max(0.25, Math.min(4, Number(c.speed) || 1))
       el.muted = !!c.muted
       el.volume = Math.min(1, Math.max(0, c.volume))
       const drift = Math.abs(el.currentTime - local)
@@ -385,7 +385,7 @@ export default function Preview() {
       const active = t >= c.start && t < c.start + c.dur
       if (!active) { if (!el.paused) el.pause(); continue }
       const local = (t - c.start) * c.speed + c.srcIn
-      el.playbackRate = c.speed
+      el.playbackRate = Math.max(0.25, Math.min(4, Number(c.speed) || 1))
       const drift = Math.abs(el.currentTime - local)
       if (isPlaying) {
         if (drift > 0.35) el.currentTime = local

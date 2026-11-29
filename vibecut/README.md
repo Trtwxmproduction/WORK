@@ -2,6 +2,10 @@
 
 ![VibeCut AI — Editor de vídeo profissional](assets/banner.png)
 
+**Aspeto do editor (logo, preview, timeline e inspetor):**
+
+![VibeCut AI — aspeto do editor](SCREENSHOT.png)
+
 Editor de vídeo completo que corre **no teu computador** (Mac, Windows ou Linux)
 e também **no telemóvel** (Android/iPhone via navegador, no mesmo Wi-Fi).
 
