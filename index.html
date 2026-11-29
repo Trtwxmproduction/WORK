@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0c0e13">
-<title>VibeCut Web — Editor de Vídeo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c3aed'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cpath d='M26 20 L46 32 L26 44 Z' fill='%23fff'/%3E%3C/svg%3E"><title>VibeCut AI — Editor de Vídeo Profissional</title>
 <style>
 :root{--bg:#0c0e13;--panel:#14171f;--panel2:#1a1e29;--line:#262c3a;--txt:#e8ecf4;--dim:#8b93a7;--acc:#00d4c8;--accd:#00b8ad;--dan:#ff5a6a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -12,7 +12,7 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--txt);font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:14px;overflow:hidden;touch-action:manipulation}
 .app{display:flex;flex-direction:column;height:100%}
 header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);gap:8px;flex:0 0 auto}
-.logo{font-weight:800;font-size:16px;color:var(--acc);white-space:nowrap}
+.logo{font-weight:800;font-size:16px;color:var(--acc);white-space:nowrap;display:flex;align-items:center;gap:8px}.logo .mark{width:24px;height:24px;border-radius:6px;display:block}.logo .ai{color:#22d3ee}
 .btn{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 11px;cursor:pointer;font-size:13px;user-select:none;text-decoration:none;display:inline-block}
 .btn:active{transform:scale(.97)}
 .btn.pri{background:var(--acc);color:#04211f;border-color:var(--acc);font-weight:700}
@@ -92,7 +92,7 @@ canvas#cv{max-width:100%;max-height:calc(100vh - 260px);border-radius:6px;backgr
 <body>
 <div class="app">
  <header>
-  <div class="logo">✂ VibeCut Web</div>
+  <div class="logo"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="vg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#vg)"/><path d="M26 20 L46 32 L26 44 Z" fill="#fff"/><text x="52" y="58" font-family="Arial" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">AI</text></svg> VibeCut <span class="ai">Web</span></div>
   <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
    <select id="aspect" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px">
     <option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option><option value="4:5">4:5</option>
@@ -161,11 +161,11 @@ function assetById(id){for(var i=0;i<S.assets.length;i++)if(S.assets[i].id===id)
 function findClip(kind,id){var arr=kind==='v'?S.video:kind==='a'?S.audio:S.text;for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null}
 
 /* ---------- filtros / animações / transições ---------- */
-var FILTERS={nenhum:'',cinema:'brightness(1.03) contrast(1.17) saturate(.88)','cinema+':'brightness(1.02) contrast(1.28) saturate(.82) hue-rotate(-6deg)','teal & orange':'contrast(1.14) saturate(1.12) hue-rotate(-8deg)',vintage:'sepia(.35) contrast(.95) brightness(1.05)','preto e branco':'grayscale(1) contrast(1.12)',vivid:'saturate(1.45) contrast(1.1)',frio:'hue-rotate(12deg) saturate(1.05) brightness(1.02)',quente:'sepia(.22) saturate(1.2) brightness(1.03)',noir:'grayscale(1) contrast(1.45) brightness(.9)',desbotado:'saturate(.72) contrast(.9) brightness(1.1)'};
+var FILTERS={nenhum:'',cinema:'brightness(1.03) contrast(1.17) saturate(.88)','cinema+':'brightness(1.02) contrast(1.28) saturate(.82) hue-rotate(-6deg)','teal & orange':'contrast(1.14) saturate(1.12) hue-rotate(-8deg)',vintage:'sepia(.35) contrast(.95) brightness(1.05)','preto e branco':'grayscale(1) contrast(1.12)',vivid:'saturate(1.45) contrast(1.1)',frio:'hue-rotate(12deg) saturate(1.05) brightness(1.02)',quente:'sepia(.22) saturate(1.2) brightness(1.03)',noir:'grayscale(1) contrast(1.45) brightness(.9)',desbotado:'saturate(.72) contrast(.9) brightness(1.1)','soft glam':'brightness(1.04) contrast(1.05) saturate(1.08) sepia(.06)',beleza:'brightness(1.05) contrast(.97) saturate(1.04)','editorial moda':'contrast(1.22) saturate(.92) hue-rotate(-4deg)','golden hour':'brightness(1.05) contrast(1.08) saturate(1.15) hue-rotate(10deg) sepia(.12)','bronze glow':'brightness(1.03) contrast(1.1) saturate(1.18) hue-rotate(6deg)',rose:'brightness(1.04) contrast(1.02) saturate(1.12) hue-rotate(-6deg)'};
 var FILTER_KEYS=Object.keys(FILTERS);
 var ANIMS=['none','fade','zoom','zoomout','slideL','slideR','slideU','slideD'];
 var ANIM_NAME={none:'Nenhuma',fade:'Fade',zoom:'Zoom (aproxima)',zoomout:'Zoom (afasta)',slideL:'Deslizar da esquerda',slideR:'Deslizar da direita',slideU:'Deslizar de baixo',slideD:'Deslizar de cima'};
-var TRANS=[['none','Nenhuma'],['fade','Fade (suave)'],['dissolve','Dissolve'],['fadeblack','Fade preto'],['fadewhite','Fade branco'],['wipeleft','Cortina ←'],['wiperight','Cortina →'],['wipeup','Cortina ↑'],['wipedown','Cortina ↓'],['slideleft','Empurrar ←'],['slideright','Empurrar →'],['circleopen','Círculo abre'],['circleclose','Círculo fecha'],['smoothleft','Suave ←'],['smoothright','Suave →'],['radial','Radial'],['pixelize','Pixelizar'],['distance','Distância'],['diagtl','Diagonal']];
+var TRANS=[['none','Nenhuma'],['fade','Fade (suave)'],['dissolve','Dissolve'],['fadeblack','Fade preto'],['fadewhite','Fade branco'],['fadefast','Fade rápido'],['fadeslow','Fade lento'],['fadegrays','Dissolver a cinza'],['wipeleft','Cortina ←'],['wiperight','Cortina →'],['wipeup','Cortina ↑'],['wipedown','Cortina ↓'],['wipetl','Cortina diag ↖'],['wipetr','Cortina diag ↗'],['wipebl','Cortina diag ↙'],['wipebr','Cortina diag ↘'],['slideleft','Empurrar ←'],['slideright','Empurrar →'],['slideup','Empurrar ↑'],['slidedown','Empurrar ↓'],['coverleft','Cobrir ←'],['coverright','Cobrir →'],['coverup','Cobrir ↑'],['coverdown','Cobrir ↓'],['revealleft','Revelar ←'],['revealright','Revelar →'],['revealup','Revelar ↑'],['revealdown','Revelar ↓'],['circleopen','Círculo abre'],['circleclose','Círculo fecha'],['circlecrop','Círculo recorte'],['rectcrop','Retângulo recorte'],['smoothleft','Suave ←'],['smoothright','Suave →'],['smoothup','Suave ↑'],['smoothdown','Suave ↓'],['horzopen','Abrir horizontal'],['horzclose','Fechar horizontal'],['vertopen','Abrir vertical'],['vertclose','Fechar vertical'],['radial','Radial'],['zoomin','Zoom'],['diagtl','Diagonal ↖'],['diagtr','Diagonal ↗'],['diagbl','Diagonal ↙'],['diagbr','Diagonal ↘'],['hlslice','Fatias ←'],['hrslice','Fatias →'],['vuslice','Fatias ↑'],['vdslice','Fatias ↓'],['squeezeh','Comprimir horizontal'],['squeezev','Comprimir vertical'],['pixelize','Pixelizar'],['hblur','Desfoque'],['distance','Distância'],['hlwind','Vento ←'],['hrwind','Vento →'],['vuwind','Vento ↑'],['vdwind','Vento ↓']];
 function transName(t){for(var i=0;i<TRANS.length;i++)if(TRANS[i][0]===t)return TRANS[i][1];return t}
 
 /* ---------- layout da faixa de vídeo ---------- */
@@ -243,7 +243,7 @@ function delAsset(id){
 function addVideoClip(aid){
  var a=assetById(aid);if(!a||a.off)return toast('Reimporte o arquivo para reconectar 🔌');
  snapshot();
- S.video.push({id:uid(),aid:aid,dur:clamp(a.duration||5,.2,3600),srcIn:0,speed:1,volume:1,muted:false,fadeIn:0,fadeOut:0,filter:'nenhum',brightness:0,contrast:0,saturation:0,hue:0,animIn:'none',animOut:'none',animDur:.8,fit:'cover',transition:'none',durT:.5});
+ S.video.push({id:uid(),aid:aid,dur:clamp(a.duration||5,.2,3600),srcIn:0,speed:1,volume:1,muted:false,fadeIn:0,fadeOut:0,filter:'nenhum',brightness:0,contrast:0,saturation:0,hue:0,animIn:'none',animOut:'none',animDur:.8,fit:'cover',transition:'none',durT:.5,retouch:null});
  renderTL();toast('Clipe adicionado à faixa de vídeo');
 }
 function addAudioClip(aid){
@@ -335,6 +335,25 @@ function wipeClip(ctx,W,H,kind,p){
  else if(kind==='diagtl'){ctx.moveTo(0,0);ctx.lineTo(W*p,H*p);ctx.lineTo(W*p,0);ctx.closePath()}
  ctx.clip();
 }
+/* retoque de pele: blur da zona oval misturado por cima do frame (igual ao export FFmpeg) */
+var RT_CV=null;
+function applyRetouch(ctx,W,H,rt){
+ if(!rt||!rt.strength)return;
+ if(!RT_CV)RT_CV=document.createElement('canvas');
+ RT_CV.width=W;RT_CV.height=H;
+ var rc=RT_CV.getContext('2d');
+ rc.clearRect(0,0,W,H);
+ rc.filter='blur('+Math.max(2,Math.round(6*H/720))+'px)';
+ rc.drawImage(ctx.canvas,0,0);
+ rc.filter='none';
+ rc.globalCompositeOperation='destination-in';
+ var cx=rt.x*W,cy=rt.y*H,R=Math.max(8,rt.r*H);
+ var g=rc.createRadialGradient(cx,cy,R*.45,cx,cy,R);
+ g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');
+ rc.fillStyle=g;rc.fillRect(0,0,W,H);
+ rc.globalCompositeOperation='source-over';
+ ctx.save();ctx.globalAlpha=rt.strength;ctx.drawImage(RT_CV,0,0);ctx.restore();
+}
 function drawFrame(ctx,t,W,H){
  ctx.setTransform(1,0,0,1,0,0);
  ctx.filter='none';ctx.globalAlpha=1;
@@ -361,6 +380,7 @@ function drawFrame(ctx,t,W,H){
   else drawClip(ctx,prev,plocal,W,H,1-p*1.4);
   drawClip(ctx,c,local,W,H,clamp(p*1.4,0,1));
  } else drawClip(ctx,c,local,W,H,1);
+ if(c.retouch&&c.retouch.strength>0)applyRetouch(ctx,W,H,c.retouch);
  drawTexts(ctx,t,W,H);
 }
 function drawTexts(ctx,t,W,H){
@@ -594,6 +614,11 @@ function setP(kind,id,prop,val,numeric){
  renderTL();
 }
 function selOpt(list,cur){var h='',i;for(i=0;i<list.length;i++){var v=Array.isArray(list[i])?list[i][0]:list[i],n=Array.isArray(list[i])?list[i][1]:list[i];h+='<option value="'+v+'"'+(v===cur?' selected':'')+'>'+n+'</option>'}return h}
+function setRT(id,k,v){
+ var c=findClip('v',id);if(!c)return;
+ if(!c.retouch)c.retouch={strength:0,x:.5,y:.35,r:.3};
+ c.retouch[k]=+v;saveLS();renderInsp();
+}
 function renderInsp(){
  var el=$('insp'),h='';
  if(!S.sel){h='<h3>🎛 Ajustes</h3><div class="hint">Selecione um clipe na linha do tempo para editar.<br><br>💡 No telemóvel use os botões ⬇ no fundo para abrir Mídia e Ajustes.</div>'}
@@ -617,6 +642,15 @@ function renderInsp(){
    h+='<div class="f"><span>Saturação ±</span><input type="range" min="-1" max="1" step="0.02" value="'+(c.saturation||0)+'" oninput="setP(\'v\',\''+c.id+'\',\'saturation\',this.value,1)"></div>';
    h+='<div class="f"><span>Tom (hue)</span><input type="range" min="-180" max="180" step="2" value="'+(c.hue||0)+'" oninput="setP(\'v\',\''+c.id+'\',\'hue\',this.value,1)"></div>';
    h+='<h4>Enquadramento</h4><div class="f"><select onchange="setP(\'v\',\''+c.id+'\',\'fit\',this.value)"><option value="cover"'+(c.fit!=='contain'?' selected':'')+'>Preencher (corta bordas)</option><option value="contain"'+(c.fit==='contain'?' selected':'')+'>Caber (bordas pretas)</option></select></div>';
+   var rt=c.retouch||(c.retouch={strength:0,x:.5,y:.35,r:.3});
+   h+='<h4>\u2728 Retoque de pele</h4>';
+   h+='<div class="f"><span>Suaviza\u00e7\u00e3o '+Math.round(rt.strength*100)+'%</span><input type="range" min="0" max="1" step="0.01" value="'+rt.strength+'" oninput="setRT(\''+c.id+'\',\'strength\',this.value)"></div>';
+   if(rt.strength>0){
+    h+='<div class="f"><span>Zona X '+Math.round(rt.x*100)+'%</span><input type="range" min="0" max="1" step="0.01" value="'+rt.x+'" oninput="setRT(\''+c.id+'\',\'x\',this.value)"></div>';
+    h+='<div class="f"><span>Zona Y '+Math.round(rt.y*100)+'%</span><input type="range" min="0" max="1" step="0.01" value="'+rt.y+'" oninput="setRT(\''+c.id+'\',\'y\',this.value)"></div>';
+    h+='<div class="f"><span>Tamanho '+Math.round(rt.r*100)+'%</span><input type="range" min="0.05" max="0.9" step="0.01" value="'+rt.r+'" oninput="setRT(\''+c.id+'\',\'r\',this.value)"></div>';
+    h+='<div class="hint">Dica: intensidade baixa (20\u201340%) para n\u00e3o plastificar; olhos/boca ficam n\u00edtidos fora do oval.</div>';
+   }
    h+='<h4>Animar entrada / saída</h4>';
    h+='<div class="f"><span>Entrada</span><select onchange="setP(\'v\',\''+c.id+'\',\'animIn\',this.value)">'+selOpt(ANIMS.map(function(a2){return[a2,ANIM_NAME[a2]]}),c.animIn)+'</select></div>';
    h+='<div class="f"><span>Saída</span><select onchange="setP(\'v\',\''+c.id+'\',\'animOut\',this.value)">'+selOpt(ANIMS.map(function(a2){return[a2,ANIM_NAME[a2]]}),c.animOut)+'</select></div>';

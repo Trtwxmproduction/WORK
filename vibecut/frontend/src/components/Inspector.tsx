@@ -4,6 +4,44 @@ import { TClip, VClip, AClip } from '../types'
 
 const FONTS = ['Montserrat', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
 
+/** Todas as transições xfade do FFmpeg (backend: XFADES). */
+export const TRANSITIONS: [string, string][] = [
+  ['none', '✂ Corte seco'],
+  ['fade', '↔ Crossfade'],
+  ['fadeblack', '◼ Fade a preto'],
+  ['fadewhite', '◻ Fade a branco'],
+  ['fadefast', '⚡ Fade rápido'],
+  ['fadeslow', '🐢 Fade lento'],
+  ['fadegrays', '🌫 Dissolver a cinza'],
+  ['dissolve', '◌ Dissolver'],
+  ['wipeleft', 'Cortina ←'], ['wiperight', 'Cortina →'],
+  ['wipeup', 'Cortina ↑'], ['wipedown', 'Cortina ↓'],
+  ['wipetl', 'Cortina diag ↖'], ['wipetr', 'Cortina diag ↗'],
+  ['wipebl', 'Cortina diag ↙'], ['wipebr', 'Cortina diag ↘'],
+  ['slideleft', 'Empurrar ←'], ['slideright', 'Empurrar →'],
+  ['slideup', 'Empurrar ↑'], ['slidedown', 'Empurrar ↓'],
+  ['coverleft', 'Cobrir ←'], ['coverright', 'Cobrir →'],
+  ['coverup', 'Cobrir ↑'], ['coverdown', 'Cobrir ↓'],
+  ['revealleft', 'Revelar ←'], ['revealright', 'Revelar →'],
+  ['revealup', 'Revelar ↑'], ['revealdown', 'Revelar ↓'],
+  ['circleopen', '⭕ Círculo abre'], ['circleclose', '⭕ Círculo fecha'],
+  ['circlecrop', 'Círculo recorte'], ['rectcrop', 'Retângulo recorte'],
+  ['radial', 'Radial'], ['zoomin', '🔍 Zoom'],
+  ['smoothleft', 'Suave ←'], ['smoothright', 'Suave →'],
+  ['smoothup', 'Suave ↑'], ['smoothdown', 'Suave ↓'],
+  ['horzopen', 'Abrir horizontal'], ['horzclose', 'Fechar horizontal'],
+  ['vertopen', 'Abrir vertical'], ['vertclose', 'Fechar vertical'],
+  ['diagtl', 'Diagonal ↖'], ['diagtr', 'Diagonal ↗'],
+  ['diagbl', 'Diagonal ↙'], ['diagbr', 'Diagonal ↘'],
+  ['hlslice', 'Fatias ←'], ['hrslice', 'Fatias →'],
+  ['vuslice', 'Fatias ↑'], ['vdslice', 'Fatias ↓'],
+  ['squeezeh', 'Comprimir horizontal'], ['squeezev', 'Comprimir vertical'],
+  ['pixelize', '🟦 Pixelizar'], ['hblur', 'Desfoque'],
+  ['distance', 'Distância'],
+  ['hlwind', 'Vento ←'], ['hrwind', 'Vento →'],
+  ['vuwind', 'Vento ↑'], ['vdwind', 'Vento ↓'],
+]
+
 const TEXT_STYLES: Record<string, { label: string; p: Partial<TClip> }> = {
   normal: { label: 'Normal', p: { color: '#ffffff', bg: false, bold: true, italic: false, size: 56 } },
   cinema: { label: '🎬 Cinema', p: { color: '#f5efe0', bg: false, bold: true, italic: false, size: 60, fadeIn: 0.5, fadeOut: 0.5, animIn: 'slide' } },
@@ -131,26 +169,7 @@ export default function Inspector() {
         <label className="field"><span>Tipo</span>
           <select value={c.transition.type}
             onChange={(e) => useStore.getState().patchClip('video', c.id, { transition: { ...c.transition, type: e.target.value as any } })}>
-            <option value="none">✂ Corte seco</option>
-            <option value="fade">↔ Crossfade</option>
-            <option value="fadeblack">◼ Fade a preto</option>
-            <option value="dissolve">◌ Dissolver</option>
-            <option value="wipeleft">Wipe ←</option>
-            <option value="wiperight">Wipe →</option>
-            <option value="wipeup">Wipe ↑</option>
-            <option value="wipedown">Wipe ↓</option>
-            <option value="slideleft">Deslizar ←</option>
-            <option value="slideright">Deslizar →</option>
-            <option value="slideup">Deslizar ↑</option>
-            <option value="slidedown">Deslizar ↓</option>
-            <option value="circleopen">Círculo abre</option>
-            <option value="circleclose">Círculo fecha</option>
-            <option value="radial">Radial</option>
-            <option value="pixelize">Pixelizar</option>
-            <option value="smoothleft">Smooth ←</option>
-            <option value="smoothright">Smooth →</option>
-            <option value="smoothup">Smooth ↑</option>
-            <option value="smoothdown">Smooth ↓</option>
+            {TRANSITIONS.map(([v2, l]) => <option key={v2} value={v2}>{l}</option>)}
           </select>
         </label>
         {c.transition.type !== 'none' && (
@@ -166,11 +185,43 @@ export default function Inspector() {
           </select>
         </label>
 
+        {(() => {
+          const rt = (c.retouch ||= { strength: 0, x: 0.5, y: 0.35, r: 0.3 })
+          const setR = (k: 'strength' | 'x' | 'y' | 'r', v: number) =>
+            useStore.getState().patchClip('video', c.id, { retouch: { ...rt, [k]: v } }, false)
+          return (
+            <>
+              <h4>✨ Retoque de pele</h4>
+              <p className="hint">Coloca a zona sobre o rosto. Suaviza a pele mantendo olhos/boca com intensidade baixa.</p>
+              <Row label={`Suavização: ${Math.round(rt.strength * 100)}%`}>
+                <input type="range" min={0} max={1} step={0.05} value={rt.strength}
+                  onChange={(e) => setR('strength', +e.target.value)} />
+              </Row>
+              {rt.strength > 0 && (
+                <>
+                  <Row label={`Zona X: ${Math.round(rt.x * 100)}%`}>
+                    <input type="range" min={0} max={1} step={0.02} value={rt.x}
+                      onChange={(e) => setR('x', +e.target.value)} />
+                  </Row>
+                  <Row label={`Zona Y: ${Math.round(rt.y * 100)}%`}>
+                    <input type="range" min={0} max={1} step={0.02} value={rt.y}
+                      onChange={(e) => setR('y', +e.target.value)} />
+                  </Row>
+                  <Row label={`Tamanho: ${Math.round(rt.r * 100)}%`}>
+                    <input type="range" min={0.05} max={0.9} step={0.02} value={rt.r}
+                      onChange={(e) => setR('r', +e.target.value)} />
+                  </Row>
+                </>
+              )}
+            </>
+          )
+        })()}
+
         <div className="btnrow">
           <button className="btn" onClick={() => useStore.getState().moveVideoClip(c.id, -1)}>← Mover</button>
           <button className="btn" onClick={() => useStore.getState().moveVideoClip(c.id, 1)}>Mover →</button>
         </div>
-        <div className="filter-preview-note">Pré-visualização: {filterString(filters)}</div>
+        <div className="filter-preview-note">Pré-visualização: {filterString(filters)}{c.retouch && c.retouch.strength > 0 ? ' · ✨ retoque ON' : ''}</div>
       </div>
     )
   }

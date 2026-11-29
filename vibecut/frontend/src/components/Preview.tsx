@@ -14,11 +14,20 @@ export const FILTER_PRESETS: Record<string, { label: string; p: Record<string, n
   quente: { label: '🔥 Quente', p: { hue: 10, saturation: 1.12, brightness: 0.03 } },
   desbotado: { label: '🌫 Desbotado', p: { contrast: 0.85, saturation: 0.8, brightness: 0.08 } },
   noir: { label: '🎬 Noir', p: { saturation: 0, contrast: 1.35, brightness: -0.03 } },
+  // ---- moda & beleza (tons de pele preservados) ----
+  glam: { label: '💫 Soft Glam', p: { brightness: 0.04, contrast: 1.05, saturation: 1.08, sepia: 0.06 } },
+  beleza: { label: '🧖 Beleza (pele suave)', p: { brightness: 0.05, contrast: 0.97, saturation: 1.04 } },
+  editorial: { label: '📸 Editorial Moda', p: { brightness: 0.0, contrast: 1.22, saturation: 0.92, hue: -4 } },
+  golden: { label: '🌅 Golden Hour', p: { brightness: 0.05, contrast: 1.08, saturation: 1.15, hue: 10, sepia: 0.12 } },
+  bronze: { label: '🥇 Bronze Glow', p: { brightness: 0.03, contrast: 1.1, saturation: 1.18, hue: 6 } },
+  rose: { label: '🌹 Rosé', p: { brightness: 0.04, contrast: 1.02, saturation: 1.12, hue: -6 } },
 }
 
 export function filterString(p: Record<string, number>): string {
   const parts: string[] = []
-  if (p.brightness) parts.push(`brightness(${p.brightness})`)
+  // brightness no projeto é ADITIVO (igual ao eq=brightness do FFmpeg);
+  // o filtro CSS brightness() é multiplicativo → converter 1+valor
+  if (p.brightness) parts.push(`brightness(${1 + p.brightness})`)
   if (p.contrast && p.contrast !== 1) parts.push(`contrast(${p.contrast})`)
   if (p.saturation !== undefined && p.saturation !== 1) parts.push(`saturate(${p.saturation})`)
   if (p.hue) parts.push(`hue-rotate(${p.hue}deg)`)
@@ -27,6 +36,32 @@ export function filterString(p: Record<string, number>): string {
 }
 
 type ElMap = Map<string, HTMLVideoElement | HTMLAudioElement>
+
+/** Retoque de pele na preview: blur da zona oval misturado por cima do frame.
+ *  Mesma matemática do export (maskedmerge com máscara feathered). */
+const retouchCv = typeof document !== 'undefined' ? document.createElement('canvas') : null
+function applyRetouch(ctx: CanvasRenderingContext2D, W: number, H: number,
+                      rt: { strength: number; x: number; y: number; r: number }) {
+  if (!retouchCv || !rt || rt.strength <= 0) return
+  retouchCv.width = W; retouchCv.height = H
+  const rc = retouchCv.getContext('2d')!
+  rc.clearRect(0, 0, W, H)
+  rc.filter = `blur(${Math.max(2, Math.round(6 * H / 720))}px)`
+  rc.drawImage(ctx.canvas, 0, 0)
+  rc.filter = 'none'
+  const cx = rt.x * W, cy = rt.y * H, R = Math.max(4, rt.r * H)
+  const g = rc.createRadialGradient(cx, cy, Math.max(0, R * 0.45), cx, cy, R)
+  g.addColorStop(0, 'rgba(255,255,255,1)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  rc.globalCompositeOperation = 'destination-in'
+  rc.fillStyle = g
+  rc.fillRect(0, 0, W, H)
+  rc.globalCompositeOperation = 'source-over'
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, Math.max(0, rt.strength))
+  ctx.drawImage(retouchCv, 0, 0)
+  ctx.restore()
+}
 
 export default function Preview() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -151,6 +186,13 @@ export default function Preview() {
         }
       }
     })
+
+    // retoque de pele (clip ativo) — antes dos textos para os manter nítidos
+    {
+      const ai = tl.video.findIndex((c, i) => t >= lay.start[i] && t < lay.start[i] + c.dur)
+      const act = ai >= 0 ? (tl.video[ai] as VClip) : null
+      if (act && act.retouch && act.retouch.strength > 0) applyRetouch(ctx, W, H, act.retouch)
+    }
 
     // textos
     for (const c of tl.text as TClip[]) {

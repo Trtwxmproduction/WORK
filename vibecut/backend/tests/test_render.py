@@ -105,6 +105,67 @@ def test_build_command_aceita_frontend_sem_start():
     assert "xfade=transition=fade:duration=0.50:offset=3.500" in graph
 
 
+def test_build_command_retoque_pele():
+    """Retoque de pele: cadeia split/boxblur/geq/maskedmerge com labels
+    v\u00e1lidos (o split recebe o label completo [vnN]) e a sa\u00edda [vnmN]
+    \u00e9 a que alimenta o xfade."""
+    tl = {"fps": 30, "aspect": "16:9",
+          "video": [
+              _vclip(0, 4, {"type": "fade", "dur": 0.5},
+                     retouch={"strength": 0.7, "x": 0.5, "y": 0.35, "r": 0.3}),
+              _vclip(1, 3),
+          ], "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake_a.mp4"
+    tl["video"][1]["srcPath"] = "fake_b.mp4"
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "[vn0]split=2[rts0][rtb0]" in graph          # split com label completo
+    assert "maskedmerge[vnm0]" in graph
+    assert "geq=lum='255*0.70*" in graph                # m\u00e1scara com strength
+    assert "[vnm0][vn1]xfade" in graph                  # xfade l\u00ea o clip retocado
+    # entrada extra lavfi da m\u00e1scara (\u00edndice 1, a seguir ao clip 0)
+    assert "color=c=black" in " ".join(cmd)
+
+
+def test_transicoes_expandidas_aceites():
+    """As novas transições (ex.: zoomin, fadewhite, horzclose) são aceites
+    e produzem xfade com offset correto."""
+    for ttype in ("zoomin", "fadewhite", "horzclose", "diagbr", "revealleft"):
+        v = [_vclip(0, 4, {"type": ttype, "dur": 0.5}), _vclip(1, 3)]
+        tl = {"fps": 30, "aspect": "16:9", "video": v, "audio": [], "text": []}
+        tl["video"][0]["srcPath"] = "fake_a.mp4"
+        tl["video"][1]["srcPath"] = "fake_b.mp4"
+        cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+        graph = cmd[cmd.index("-filter_complex") + 1]
+        assert f"xfade=transition={ttype}:duration=0.50:offset=3.500" in graph
+
+
+def test_preset_moda_beauty_exporta():
+    """Filtros manuais dos presets de moda/beleza (brilho aditivo) chegam ao eq."""
+    tl = {"fps": 30, "aspect": "16:9",
+          "video": [_vclip(0, 4, filters={"brightness": 0.05, "contrast": 1.05,
+                                          "saturation": 1.08, "sepia": 0.06})],
+          "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake_a.mp4"
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "eq=brightness=0.050:contrast=1.050:saturation=1.080" in graph
+    assert "colorchannelmixer=" in graph  # sepia
+
+
+def test_build_command_retoque_zero_ignorado():
+    """Retoque com strength 0 n\u00e3o adiciona filtros nem entradas extra."""
+    tl = {"fps": 30, "aspect": "16:9",
+          "video": [_vclip(0, 4, retouch={"strength": 0, "x": 0.5, "y": 0.35, "r": 0.3}),
+                    _vclip(1, 3)], "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake_a.mp4"
+    tl["video"][1]["srcPath"] = "fake_b.mp4"
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "maskedmerge" not in graph
+    assert "color=c=black" not in " ".join(cmd)
+
+
 def test_build_command_sem_faixa_de_audio():
     """Bug #2: vídeo sem faixa de áudio não gera [N:a] (matches no streams)."""
     tl = {"fps": 30, "aspect": "16:9",

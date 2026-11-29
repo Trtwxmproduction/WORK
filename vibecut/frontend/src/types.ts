@@ -11,10 +11,20 @@ export type Asset = {
 }
 
 export type TransitionType =
-  | 'none' | 'fade' | 'fadeblack' | 'wipeleft' | 'wiperight' | 'wipeup' | 'wipedown'
+  | 'none' | 'fade' | 'fadeblack' | 'fadewhite' | 'fadefast' | 'fadeslow' | 'fadegrays'
+  | 'wipeleft' | 'wiperight' | 'wipeup' | 'wipedown'
+  | 'wipetl' | 'wipetr' | 'wipebl' | 'wipebr'
   | 'slideleft' | 'slideright' | 'slideup' | 'slidedown'
-  | 'circleopen' | 'circleclose' | 'dissolve' | 'pixelize' | 'radial'
+  | 'circleopen' | 'circleclose' | 'circlecrop' | 'rectcrop'
+  | 'dissolve' | 'pixelize' | 'radial' | 'hblur' | 'distance'
   | 'smoothleft' | 'smoothright' | 'smoothup' | 'smoothdown'
+  | 'horzopen' | 'horzclose' | 'vertopen' | 'vertclose'
+  | 'diagtl' | 'diagtr' | 'diagbl' | 'diagbr'
+  | 'hlslice' | 'hrslice' | 'vuslice' | 'vdslice'
+  | 'squeezeh' | 'squeezev' | 'zoomin'
+  | 'hlwind' | 'hrwind' | 'vuwind' | 'vdwind'
+  | 'coverleft' | 'coverright' | 'coverup' | 'coverdown'
+  | 'revealleft' | 'revealright' | 'revealup' | 'revealdown'
 
 export type Transition = { type: TransitionType; dur: number }
 
@@ -37,6 +47,8 @@ export type VClip = {
   animIn?: string
   animOut?: string
   animDur?: number
+  /** retoque de pele: oval de suavização (frações do frame; r = fração da altura) */
+  retouch?: { strength: number; x: number; y: number; r: number }
 }
 
 export type AClip = {

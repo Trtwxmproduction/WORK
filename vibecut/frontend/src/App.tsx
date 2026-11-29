@@ -82,7 +82,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="logo">✂ VibeCut</div>
+        <div className="logo"><img src="/logo.png" alt="VibeCut AI" className="logo-mark" /> VibeCut <span className="logo-ai">AI</span></div>
         <div className="actions">
           <button className="btn" onClick={() => setShowAI(true)}>✨ IA</button>
           <button className="btn" onClick={saveAs}>💾 Guardar</button>
@@ -118,7 +118,7 @@ export default function App() {
       {toast && <div className="toast" onClick={() => useStore.getState().setToast('')}>{toast}</div>}
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showAI && <AIModal onClose={() => setShowAI(false)} />}
-      <div className="version">{tl.video.length + tl.audio.length + tl.text.length} clips · VibeCut MVP 0.1</div>
+      <div className="version">{tl.video.length + tl.audio.length + tl.text.length} clips · VibeCut AI 0.2</div>
     </div>
   )
 }

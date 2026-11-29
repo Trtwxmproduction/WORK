@@ -1,3 +1,7 @@
 __pycache__/
 *.pyc
 *.pyo
+vibecut/backend/media/*
+!vibecut/backend/media/.gitkeep
+vibecut/backend/renders/*
+!vibecut/backend/renders/.gitkeep

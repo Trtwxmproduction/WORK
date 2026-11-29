@@ -1,4 +1,6 @@
-# ✂ VibeCut — Editor de Vídeo estilo CapCut
+# ✂ VibeCut AI — Editor de Vídeo Profissional
+
+![VibeCut AI — Editor de vídeo profissional](assets/banner.png)
 
 Editor de vídeo completo que corre **no teu computador** (Mac, Windows ou Linux)
 e também **no telemóvel** (Android/iPhone via navegador, no mesmo Wi-Fi).
@@ -71,8 +73,10 @@ texto multilinha e upload real com ffprobe.
 | **Velocidade** | 0.25× a 4× (vídeo e áudio) |
 | **Volume** | Volume por clip, silenciar, fades de áudio |
 | **🎞 Filtros de cinema** | Cinema, Teal & Orange, Vintage, P&B, Noir, Vívido, Frio, Quente, Desbotado + brilho/contraste/saturação/matiz manuais |
+| **💄 Moda & beleza** | Soft Glam, Beleza (pele suave), Editorial Moda, Golden Hour, Bronze Glow, Rosé — tons de pele preservados |
 | **🌀 Animações (motion graphics)** | Entrada/saída de vídeo: fade, zoom, deslizar (4 direções) · texto: fade, deslizar, pop |
-| **⇋ Transições** | 19 tipos: crossfade, fade a preto, dissolve, wipe (4), deslizar (4), círculo, radial, pixelizar, smooth (4) |
+| **⇋ Transições** | **57 tipos** (todas as transições xfade do FFmpeg): fades (suave/preto/branco/rápido/lento/cinza), cortinas (8), empurrar/cobrir/revelar (12), círculo, recortes, radial, zoom, suaves (4), abrir/fechar horizontal e vertical, diagonais (4), fatias (4), comprimir, pixelizar, desfoque, distância, vento (4) |
+| **✨ Retoque de pele** | Suavização real numa zona oval posicionável (X/Y/tamanho) com borda suave — `maskedmerge` no export e preview WYSIWYG; olhos, boca e cabelo fora do oval ficam nítidos |
 | **🅣 Texto/legendas** | Fontes (Montserrat incluída + do sistema), cores, fundo, estilos rápidos (Cinema, Pop, Barra, Elegante, Destaque), posição livre |
 | **Proporções** | 16:9 (YouTube), 9:16 (Reels/TikTok), 1:1, 4:5 (Instagram) |
 | **Exportar** | MP4 H.264 até **4K**, qualidade alta/média/leve, com **barra de progresso**, áudio normalizado a -14 LUFS |

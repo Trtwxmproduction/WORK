@@ -13,11 +13,22 @@ from ..core.paths import RENDER_DIR
 FFMPEG = "ffmpeg"
 
 # Transições suportadas (nomes do filtro xfade do FFmpeg)
+# Todas as transições xfade suportadas pelo FFmpeg (validado com `ffmpeg -h filter=xfade`)
 XFADES = {
-    "fade", "fadeblack", "wipeleft", "wiperight", "wipeup", "wipedown",
+    "fade", "fadeblack", "fadewhite", "fadefast", "fadeslow", "fadegrays",
+    "wipeleft", "wiperight", "wipeup", "wipedown",
+    "wipetl", "wipetr", "wipebl", "wipebr",
     "slideleft", "slideright", "slideup", "slidedown",
-    "circleopen", "circleclose", "dissolve", "pixelize", "radial",
+    "circleopen", "circleclose", "circlecrop", "rectcrop",
+    "dissolve", "pixelize", "radial", "hblur", "distance",
     "smoothleft", "smoothright", "smoothup", "smoothdown",
+    "horzopen", "horzclose", "vertopen", "vertclose",
+    "diagtl", "diagtr", "diagbl", "diagbr",
+    "hlslice", "hrslice", "vuslice", "vdslice",
+    "squeezeh", "squeezev", "zoomin",
+    "hlwind", "hrwind", "vuwind", "vdwind",
+    "coverleft", "coverright", "coverup", "coverdown",
+    "revealleft", "revealright", "revealup", "revealdown",
 }
 
 # ---------------------------------------------------------------------------
@@ -46,6 +57,10 @@ def target_size(aspect: str, res: str) -> tuple[int, int]:
     if aspect == "4:5":
         return (round(long_side * 4 / 5 / 2) * 2, long_side)
     return (1280, 720)
+
+
+def clampf(v: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, v))
 
 
 def esc_drawtext(s: str) -> str:
@@ -226,6 +241,30 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
         lbl = f"[vn{i}]"
         fc_parts.append(fc + lbl)
         v_norm_labels.append(lbl)
+
+        # ---- retoque de pele (suavização numa zona oval com borda suave) ----
+        # aplicado DEPOIS das animações → a zona fica estável nas coordenadas
+        # finais do frame (o utilizador posiciona o oval sobre o rosto).
+        rt = c.get("retouch") or {}
+        strength = float(rt.get("strength", 0) or 0)
+        if strength > 0.01:
+            # entrada extra: máscara oval gerada por geq (feather incluído;
+            # o nível 0..255 define a intensidade da mistura no maskedmerge)
+            mkin = n_in; n_in += 1
+            cmd += ["-f", "lavfi", "-i",
+                    f"color=c=black:s={W}x{H}:r={fps}:duration={float(c['dur']):.3f},format=gray"]
+            cx = clampf(float(rt.get("x", 0.5)), 0, 1) * W
+            cy = clampf(float(rt.get("y", 0.5)), 0, 1) * H
+            R = clampf(float(rt.get("r", 0.35)), 0.02, 1.0) * H
+            fth = max(1.0, R * 0.4)
+            br = max(2, int(6 * (0.4 + 0.6 * strength) * H / 720))
+            fc_parts.append(
+                f"{lbl}split=2[rts{i}][rtb{i}]"
+                f";[rtb{i}]boxblur=luma_radius={br}:luma_power=2:chroma_radius={br}[rtbl{i}]"
+                f";[{mkin}:v]geq=lum='255*{strength:.2f}*"
+                f"clip(({R:.1f}-hypot(X-{cx:.0f},Y-{cy:.0f}))/{fth:.1f},0,1)'[rtm{i}]"
+                f";[rts{i}][rtbl{i}][rtm{i}]maskedmerge[vnm{i}]")
+            v_norm_labels[-1] = f"[vnm{i}]"
 
         # áudio embutido do clip de vídeo (só se o original tiver faixa de áudio)
         if not c.get("muted") and c.get("hasAudio", True):
