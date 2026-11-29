@@ -9,3 +9,4 @@ backend/projects/*
 !backend/projects/.gitkeep
 backend/.env
 *.log
+*.tsbuildinfo
