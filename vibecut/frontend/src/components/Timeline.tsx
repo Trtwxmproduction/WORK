@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { Asset, Clip, fmtTime, timelineDuration, transDur, videoLayout } from '../types'
 
@@ -159,30 +159,37 @@ export default function Timeline() {
   }
 
   return (
-    <div className="timeline">
+    <div className="timeline" data-testid="timeline" aria-label="Linha do tempo com trilhas de vídeo, áudio e texto">
       <div className="tl-toolbar">
-        <button className="btn" onClick={() => useStore.getState().splitAt()} title="Dividir (S)">✂ Dividir</button>
+        <button className="btn" onClick={() => useStore.getState().splitAt()} title="Dividir (S)"
+          aria-label="Dividir clip selecionado" data-testid="btn-split">✂ Dividir</button>
         <button
           className="btn"
           onClick={() => sel && useStore.getState().duplicateClip(sel.kind, sel.id)}
           title="Duplicar (D)"
+          aria-label="Duplicar clip selecionado" data-testid="btn-duplicate"
         >⧉</button>
         <button
           className="btn danger"
           onClick={() => sel && useStore.getState().removeClip(sel.kind, sel.id)}
           title="Apagar (Del)"
+          aria-label="Apagar clip selecionado" data-testid="btn-delete"
         >🗑</button>
         <span className="sep" />
-        <button className="btn" onClick={() => useStore.getState().undo()} title="Desfazer (Ctrl+Z)">↶</button>
-        <button className="btn" onClick={() => useStore.getState().redo()} title="Refazer (Ctrl+Y)">↷</button>
+        <button className="btn" onClick={() => useStore.getState().undo()} title="Desfazer (Ctrl+Z)"
+          aria-label="Desfazer" data-testid="btn-undo">↶</button>
+        <button className="btn" onClick={() => useStore.getState().redo()} title="Refazer (Ctrl+Y)"
+          aria-label="Refazer" data-testid="btn-redo">↷</button>
         <span className="sep" />
         <label className="zoom">🔍
           <input
             type="range" min={16} max={240} value={zoom}
             onChange={(e) => useStore.getState().setZoom(+e.target.value)}
+            aria-label="Zoom da linha do tempo" data-testid="zoom-range"
           />
         </label>
-        <button className="btn tiny" onClick={zoomFit} title="Ajustar à janela">⤢ Ajustar</button>
+        <button className="btn tiny" onClick={zoomFit} title="Ajustar à janela"
+          aria-label="Ajustar zoom à janela" data-testid="btn-zoom-fit">⤢ Ajustar</button>
       </div>
 
       <div className="tl-body">
@@ -210,17 +217,23 @@ export default function Timeline() {
             {tl.video.map((c, i) => {
               const asset = useStore.getState().assets.find((a) => a.id === c.assetId)
               const td = transDur(tl.video, i)
+              const streams = asset ? (asset.hasVideo && asset.hasAudio ? 'V+A' : asset.hasVideo ? 'V' : 'A') : ''
               return (
                 <div
                   key={c.id}
                   className={`clip video ${sel?.id === c.id ? 'selected' : ''}`}
                   style={{ left: clipLeft('video', i, c), width: Math.max(12, c.dur * zoom) }}
                   onPointerDown={(e) => startDrag(e, 'move', 'video', c.id)}
+                  role="button" tabIndex={0}
+                  aria-label={`Clip de vídeo ${i + 1}, ${asset?.name || 'sem nome'}, início ${lay.start[i].toFixed(1)} segundos, duração ${c.dur.toFixed(1)} segundos${asset && !asset.hasAudio ? ', sem áudio' : ''}`}
+                  data-testid={`clip-video-${c.id}`}
+                  aria-selected={sel?.id === c.id}
                 >
                   {asset?.thumb && <div className="film" style={{ backgroundImage: `url(${asset.thumb})` }} />}
                   <div className="shade" />
-                  <div className="handle l" onPointerDown={(e) => startDrag(e, 'l', 'video', c.id)} />
+                  <div className="handle l" onPointerDown={(e) => startDrag(e, 'l', 'video', c.id)} aria-hidden="true" />
                   <span className="clip-name">{asset?.name || 'vídeo'}</span>
+                  {streams && <span className="stream-badge" data-testid={`clip-streams-${c.id}`}>{streams}</span>}
                   {td > 0 && <span className="trans-badge" title={`Transição ${c.transition.type} ${c.transition.dur}s`}>⇋{td.toFixed(1)}s</span>}
                   <div className="handle r" onPointerDown={(e) => startDrag(e, 'r', 'video', c.id)} />
                 </div>
@@ -240,9 +253,13 @@ export default function Timeline() {
                   className={`clip audio ${sel?.id === c.id ? 'selected' : ''}`}
                   style={{ left: c.start * zoom, width: Math.max(12, c.dur * zoom) }}
                   onPointerDown={(e) => startDrag(e, 'move', 'audio', c.id)}
+                  role="button" tabIndex={0} aria-selected={sel?.id === c.id}
+                  aria-label={`Clip de áudio, ${asset?.name || 'sem nome'}, início ${c.start.toFixed(1)} segundos, duração ${c.dur.toFixed(1)} segundos`}
+                  data-testid={`clip-audio-${c.id}`}
                 >
                   <div className="handle l" onPointerDown={(e) => startDrag(e, 'l', 'audio', c.id)} />
                   <span className="clip-name">🎵 {asset?.name || 'áudio'}</span>
+                  <span className="stream-badge" data-testid={`clip-streams-${c.id}`}>A</span>
                   <div className="handle r" onPointerDown={(e) => startDrag(e, 'r', 'audio', c.id)} />
                 </div>
               )
@@ -257,6 +274,9 @@ export default function Timeline() {
                 className={`clip text ${sel?.id === c.id ? 'selected' : ''}`}
                 style={{ left: c.start * zoom, width: Math.max(12, c.dur * zoom) }}
                 onPointerDown={(e) => startDrag(e, 'move', 'text', c.id)}
+                role="button" tabIndex={0} aria-selected={sel?.id === c.id}
+                aria-label={`Clip de texto: ${c.text.split('\n')[0] || 'vazio'}, início ${c.start.toFixed(1)} segundos, duração ${c.dur.toFixed(1)} segundos`}
+                data-testid={`clip-text-${c.id}`}
               >
                 <div className="handle l" onPointerDown={(e) => startDrag(e, 'l', 'text', c.id)} />
                 <span className="clip-name">{c.text.split('\n')[0] || 'texto'}</span>
@@ -265,7 +285,10 @@ export default function Timeline() {
             ))}
           </div>
 
-          <div className="playhead" style={{ left: playhead * zoom }}>
+          <div className="playhead" style={{ left: playhead * zoom }}
+            role="slider" aria-label="Posição do cursor na linha do tempo"
+            aria-valuenow={Math.round(playhead * 100) / 100} aria-valuemin={0}
+            aria-valuemax={Math.round(dur * 100) / 100} data-testid="playhead">
             <span className="ph-time">{fmtTime(playhead).slice(0, 5)}</span>
           </div>
           </div>

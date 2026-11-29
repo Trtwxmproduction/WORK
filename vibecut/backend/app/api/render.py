@@ -45,7 +45,20 @@ def job_status(job_id: str):
     job = JOBS.get(job_id)
     if not job:
         raise HTTPException(404, "trabalho não encontrado")
-    return {k: v for k, v in job.items() if k not in ("file", "pid")}
+    # verificação explícita do ficheiro exportado (uma vez por trabalho)
+    if job.get("status") == "concluido" and "verified" not in job:
+        from ..core.agent import verify_export
+        v = verify_export(job["file"])
+        job["verified"] = v
+        job["outputPath"] = job.get("file")
+        job["filetype"] = "MP4 (H.264/AAC)" if v.get("verified") else "MP4 (não verificado)"
+        job["resolution"] = v.get("resolution")
+        job["fps"] = v.get("fps")
+        job["duration"] = v.get("duration")
+        job["hasAudio"] = v.get("hasAudio")
+        if not v.get("verified") and v.get("error"):
+            job["verifyError"] = v["error"]
+    return {k: v for k, v in job.items() if k not in ("file", "pid") or k == "outputPath"}
 
 
 @router.get("/{job_id}/file")

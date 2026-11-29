@@ -10,7 +10,9 @@ export default function MediaLibrary() {
   const loading = useStore((s) => s.loading)
   const fileRef = useRef<HTMLInputElement>(null)
   const sfxFileRef = useRef<HTMLInputElement>(null)
+  const projectAssets = useStore((s) => s.projectAssets)
   const [filter, setFilter] = useState<'all' | 'video' | 'audio' | 'image'>('all')
+  const [showAll, setShowAll] = useState(false)
   const [sfx, setSfx] = useState<SfxItem[]>([])
   const [playing, setPlaying] = useState<string | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -43,7 +45,8 @@ export default function MediaLibrary() {
     } catch { /* ignora */ }
   }
 
-  const shown = assets.filter((a) => filter === 'all' || a.type === filter)
+  const inProject = (a: Asset) => showAll || projectAssets.includes(a.id)
+  const shown = assets.filter((a) => inProject(a) && (filter === 'all' || a.type === filter))
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault()
@@ -51,13 +54,17 @@ export default function MediaLibrary() {
   }
 
   const tapAdd = (a: Asset) => {
+    useStore.getState().addToProject(a.id)
     if (a.type === 'audio') useStore.getState().addAudioClip(a)
     else useStore.getState().addVideoClip(a)
   }
 
   return (
     <div className="media-lib" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      <div className="dropzone" onClick={() => fileRef.current?.click()} role="button" title="Importar vídeos, fotos e áudio">
+      <div className="dropzone" onClick={() => fileRef.current?.click()} role="button" tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click() } }}
+        aria-label="Importar vídeos, fotos e áudio: toque ou arrasta ficheiros aqui"
+        data-testid="media-dropzone" title="Importar vídeos, fotos e áudio">
         <span className="plus">＋</span>
         <span>{loading ? 'A importar…' : 'Importar mídia'}</span>
         <small>toque ou arrasta ficheiros aqui</small>
@@ -75,14 +82,24 @@ export default function MediaLibrary() {
       />
       <div className="filters">
         {([['all', 'Tudo'], ['video', '🎬 Vídeos'], ['audio', '🎵 Música/Áudio'], ['image', '🖼 Fotos']] as const).map(([k, lab]) => (
-          <button key={k} className={`btn tiny ${filter === k ? 'active' : ''}`} onClick={() => setFilter(k)}>{lab}</button>
+          <button key={k} className={`btn tiny ${filter === k ? 'active' : ''}`} onClick={() => setFilter(k)}
+            aria-label={`Filtrar mídia: ${lab}`} data-testid={`media-filter-${k}`}>{lab}</button>
         ))}
+        <button className={`btn tiny ${showAll ? 'active' : ''}`}
+          onClick={() => setShowAll((v) => !v)}
+          aria-label={showAll ? 'Mostrar apenas a mídia deste projeto' : 'Mostrar toda a biblioteca'}
+          data-testid="media-toggle-library"
+          title={showAll ? 'Mostrar apenas deste projeto' : 'Mostrar também a mídia de outros projetos'}>
+          {showAll ? '📁 biblioteca toda' : '📂 este projeto'}
+        </button>
       </div>
       <div className="asset-list">
         {shown.map((a) => (
           <div
             key={a.id}
             className="asset"
+            data-testid={`asset-${a.id}`}
+            aria-label={`Mídia ${a.name}, tipo ${a.type}, duração ${a.duration.toFixed(1)} segundos, vídeo ${a.hasVideo ? 'sim' : 'não'}, áudio ${a.hasAudio ? 'sim' : 'não'}`}
             draggable
             onDragStart={(e) => {
               e.dataTransfer.setData('text/plain', JSON.stringify({ assetId: a.id, type: a.type }))
@@ -98,10 +115,22 @@ export default function MediaLibrary() {
               <div className="name" title={a.name}>{a.name}</div>
               <div className="row">
                 <span className="tag">{a.type}</span>
-                <button className="btn tiny" onClick={() => tapAdd(a)} title="Adicionar à linha do tempo">＋</button>
+                <span className={`tag ${a.hasAudio ? '' : 'mute'}`}
+                  title={a.hasVideo && a.hasAudio ? 'Vídeo + Áudio' : a.hasVideo ? 'Só vídeo (sem áudio)' : 'Só áudio'}>
+                  {a.hasVideo && a.hasAudio ? 'V+A' : a.hasVideo ? 'V' : 'A'}
+                </span>
+                {!projectAssets.includes(a.id) && (
+                  <button className="btn tiny" onClick={() => useStore.getState().addToProject(a.id)}
+                    aria-label={`Importar ${a.name} para este projeto`} data-testid={`asset-add-project-${a.id}`}
+                    title="Usar esta mídia neste projeto">⧉</button>
+                )}
+                <button className="btn tiny" onClick={() => tapAdd(a)} title="Adicionar à linha do tempo"
+                  aria-label={`Adicionar ${a.name} à linha do tempo`} data-testid={`asset-add-timeline-${a.id}`}>＋</button>
                 <button
                   className="btn tiny danger"
                   title="Apagar da biblioteca"
+                  aria-label={`Apagar ${a.name} da biblioteca`}
+                  data-testid={`asset-delete-${a.id}`}
                   onClick={async () => {
                     try { await api.removeMedia(a.id) } catch { /* ignora */ }
                     useStore.getState().loadAssets()

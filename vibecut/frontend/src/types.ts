@@ -7,6 +7,7 @@ export type Asset = {
   duration: number
   width: number
   height: number
+  hasVideo: boolean
   hasAudio: boolean
 }
 

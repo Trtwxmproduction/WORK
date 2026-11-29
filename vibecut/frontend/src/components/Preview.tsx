@@ -228,6 +228,11 @@ export default function Preview() {
         ;(el as HTMLVideoElement).playsInline = true
         el.muted = true // preview sem som (exportação tem som real via FFmpeg)
         el.dataset.url = asset.url
+        el.onerror = () => {
+          useStore.getState().setMediaError(c.id,
+            `${asset.name}: falha ao carregar/decodificar (${asset.type})`)
+        }
+        el.onloadeddata = () => useStore.getState().setMediaError(c.id, '')
         map.set(c.id, el)
       }
     }
@@ -438,21 +443,56 @@ export default function Preview() {
   const dur = timelineDuration(tl)
   const [W, H] = ASPECT_SIZES[tl.aspect]
 
+  const errors = Object.values(useStore((s) => s.mediaErrors)).filter(Boolean)
+  const activeClip = tl.video.findIndex((c, i) => playhead >= layFor(tl.video).start[i] && playhead < layFor(tl.video).start[i] + c.dur)
+  const activeAsset = activeClip >= 0
+    ? useStore.getState().assets.find((a) => a.id === tl.video[activeClip].assetId)
+    : undefined
+
   return (
     <div className="preview-wrap" onPointerDown={(e) => { /* evita selecionar */ }}>
       <div className="preview-stage">
-        <canvas ref={canvasRef} className={tl.aspect === '9:16' || tl.aspect === '4:5' ? 'tall' : ''} />
+        <canvas ref={canvasRef} className={tl.aspect === '9:16' || tl.aspect === '4:5' ? 'tall' : ''}
+          aria-label={`Pré-visualização ${W} por ${H}, proporção ${tl.aspect}`} data-testid="preview-canvas" />
       </div>
+      {errors.length > 0 && (
+        <div className="preview-errors" role="alert" data-testid="preview-errors">
+          {errors.map((m, i) => <p key={i}>⚠️ {m}</p>)}
+        </div>
+      )}
       <div className="preview-controls">
-        <button className="btn icon" onClick={() => useStore.getState().setPlayhead(0)} title="Início">⏮</button>
-        <button className="btn icon primary" onClick={togglePlay} title="Reproduzir/Pausar (Espaço)">
+        <button className="btn icon" onClick={() => useStore.getState().setPlayhead(0)} title="Início"
+          aria-label="Ir para o início" data-testid="btn-preview-start">⏮</button>
+        <button className="btn icon primary" onClick={togglePlay} title="Reproduzir/Pausar (Espaço)"
+          aria-label={playing ? 'Pausar' : 'Reproduzir'} data-testid="btn-preview-play">
           {playing ? '⏸' : '▶'}
         </button>
-        <span className="time">{fmt(playhead)} / {fmt(dur)}</span>
-        <span className="res">{W}×{H}</span>
+        <span className="time" data-testid="preview-time">{fmt(playhead)} / {fmt(dur)}</span>
+        <span className="res" data-testid="preview-res">{W}×{H}</span>
+        {activeAsset && (
+          <span className="res" data-testid="preview-clip-streams"
+            title="Faixas do clip ativo">
+            {activeAsset.type === 'image' ? 'imagem'
+              : `${activeAsset.hasVideo ? 'vídeo' : ''}${activeAsset.hasVideo && activeAsset.hasAudio ? '+' : ''}${activeAsset.hasAudio ? 'áudio' : ''}`}
+          </span>
+        )}
       </div>
     </div>
   )
+}
+
+/** Inícios efetivos dos clips de vídeo (igual a videoLayout, evita import circular no JSX). */
+function layFor(video: VClip[]): { start: number[] } {
+  const start: number[] = []
+  let acc = 0
+  video.forEach((c, i) => {
+    start.push(acc)
+    const nx = video[i + 1]
+    const td = c.transition && c.transition.type !== 'none' && nx
+      ? Math.min(c.transition.dur, c.dur / 2, nx.dur / 2) : 0
+    acc += c.dur - td
+  })
+  return { start }
 }
 
 function fmt(s: number) {

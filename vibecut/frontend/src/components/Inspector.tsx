@@ -77,7 +77,8 @@ export default function Inspector() {
         <h3>Projeto</h3>
         <label className="field">
           <span>Proporção</span>
-          <select value={tl.aspect} onChange={(e) => useStore.getState().setAspect(e.target.value as any)}>
+          <select value={tl.aspect} onChange={(e) => useStore.getState().setAspect(e.target.value as any)}
+            aria-label="Proporção do projeto" data-testid="inspector-aspect">
             <option value="16:9">16:9 — YouTube</option>
             <option value="9:16">9:16 — Reels/TikTok</option>
             <option value="1:1">1:1 — Quadrado</option>
@@ -104,7 +105,8 @@ export default function Inspector() {
 
         <Row label={`Velocidade: ${c.speed.toFixed(2)}×`}>
           <input type="range" min={0.25} max={4} step={0.05} value={c.speed}
-            onChange={(e) => useStore.getState().patchClip('video', c.id, { speed: +e.target.value }, false)} />
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { speed: +e.target.value }, false)}
+            aria-label="Velocidade do clip" data-testid="inspector-speed" />
         </Row>
         <div className="btnrow">
           {[0.5, 1, 1.5, 2].map((sp) => (
@@ -115,11 +117,13 @@ export default function Inspector() {
 
         <Row label={`Volume: ${Math.round(c.volume * 100)}%`}>
           <input type="range" min={0} max={1.5} step={0.05} value={c.volume}
-            onChange={(e) => useStore.getState().patchClip('video', c.id, { volume: +e.target.value }, false)} />
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { volume: +e.target.value }, false)}
+            aria-label="Volume do clip" data-testid="inspector-volume" />
         </Row>
         <label className="chk">
           <input type="checkbox" checked={c.muted}
-            onChange={(e) => useStore.getState().patchClip('video', c.id, { muted: e.target.checked })} />
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { muted: e.target.checked })}
+            aria-label="Silenciar clip" data-testid="inspector-muted" />
           Silenciar
         </label>
 

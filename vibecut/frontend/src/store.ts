@@ -7,6 +7,8 @@ import { api } from './api'
 
 type Store = {
   assets: Asset[]
+  projectAssets: string[]
+  mediaErrors: Record<string, string>
   tl: Timeline
   sel: Selection
   playhead: number
@@ -25,6 +27,10 @@ type Store = {
   setPlaying: (p: boolean) => void
   setZoom: (z: number) => void
   setAspect: (a: Timeline['aspect']) => void
+  setProjectAssets: (ids: string[]) => void
+  addToProject: (assetId: string) => void
+  setMediaError: (clipId: string, msg: string) => void
+  newProject: () => void
 
   addVideoClip: (asset: Asset) => void
   addAudioClip: (asset: Asset) => void
@@ -46,6 +52,8 @@ function cloneTL(tl: Timeline): Timeline {
 
 export const useStore = create<Store>((set, get) => ({
   assets: [],
+  projectAssets: [],
+  mediaErrors: {},
   tl: emptyTimeline(),
   sel: null,
   playhead: 0,
@@ -72,7 +80,8 @@ export const useStore = create<Store>((set, get) => ({
     try {
       for (const f of Array.from(files)) {
         const a = await api.upload(f)
-        set((st) => ({ assets: [...st.assets, a] }))
+        set((st) => ({ assets: [...st.assets, a],
+          projectAssets: st.projectAssets.includes(a.id) ? st.projectAssets : [...st.projectAssets, a.id] }))
       }
       set({ toast: 'Importação concluída' })
     } catch (e: any) {
@@ -90,6 +99,25 @@ export const useStore = create<Store>((set, get) => ({
   setAspect: (a) => {
     get().snapshot()
     set((st) => ({ tl: { ...st.tl, aspect: a } }))
+  },
+
+  setProjectAssets: (ids) => set({ projectAssets: ids }),
+
+  addToProject: (assetId) => set((st) => ({
+    projectAssets: st.projectAssets.includes(assetId) ? st.projectAssets : [...st.projectAssets, assetId],
+  })),
+
+  setMediaError: (clipId, msg) => set((st) => {
+    const next = { ...st.mediaErrors }
+    if (msg) next[clipId] = msg
+    else delete next[clipId]
+    return { mediaErrors: next }
+  }),
+
+  newProject: () => {
+    get().snapshot()
+    set({ tl: emptyTimeline(), sel: null, playhead: 0, playing: false,
+      projectAssets: [], mediaErrors: {} })
   },
 
   snapshot: () => {

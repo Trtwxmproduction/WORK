@@ -51,10 +51,12 @@ pip install -r requirements.txt pytest httpx
 python -m pytest tests -v
 ```
 
-15 testes cobrem: atempo, escape de drawtext, layout da linha do tempo
+66+ testes cobrem: atempo, escape de drawtext, layout da linha do tempo
 (inícios com transições), timeline do frontend sem `start` (bug corrigido),
 vídeo sem faixa de áudio (bug corrigido), `/api/health` (bug corrigido),
-texto multilinha e upload real com ffprobe.
+texto multilinha e upload real com ffprobe, e a **Agent API** (`tests/test_agent.py`,
+`tests/test_agent_api.py`): projetos, clipe, undo/redo, preview
+determinística, validações e verificação de exportação.
 
 ## ✅ Correções da Fase 1 (auditoria + estabilização)
 
@@ -84,7 +86,7 @@ texto multilinha e upload real com ffprobe.
 | **🅣 Texto/legendas** | Fontes (Montserrat incluída + do sistema), cores, fundo, estilos rápidos (Cinema, Pop, Barra, Elegante, Destaque), posição livre |
 | **Proporções** | 16:9 (YouTube), 9:16 (Reels/TikTok), 1:1, 4:5 (Instagram) |
 | **Exportar** | MP4 H.264 até **8K** (720p, 1080p HD, 1440p, 1800p, 4K, 8K), qualidade alta/média/leve, com **barra de progresso**, áudio normalizado a -14 LUFS |
-| **💾 Projetos** | Guardar/abrir em JSON, autosave contínuo, desfazer/refazer (Ctrl+Z / Ctrl+Y) |
+| **💾 Projetos** | Guardar/abrir em JSON, autosave contínuo, desfazer/refazer (Ctrl+Z / Ctrl+Y) · **Novo projeto** com isolamento de mídia (cada projeto só mostra a sua mídia) |
 | **✨ Assistente IA** | Ligar ao **Claude, ChatGPT, Groq, OpenRouter, Gemini** para ideias, roteiros, legendas, traduções — e usar a resposta como texto no vídeo |
 | **🧠 Editor IA (Fase 5)** | Editar a timeline por **comandos em linguagem natural**: remover silêncios, legendas automáticas com estilo, traduzir legendas, transições, filtros, música, velocidade, cortar a N segundos, remover ruído — motor local offline + LLM opcional; nunca destrói o original (com undo) |
 | **🎤 Legendas automáticas** | Transcrição **whisper** (PT/NL/EN, word timestamps), estilos **Bonito / TikTok / Cinema**, fontes **Poppins ExtraBold** e **Bebas Neue** incluídas |
@@ -98,6 +100,22 @@ texto multilinha e upload real com ffprobe.
 
 ### Atalhos de teclado
 `Espaço` reproduzir/pausar · `S` dividir · `D` duplicar · `Del` apagar · `←/→` mover frame (`Shift` = 1s) · `Ctrl+Z/Y` desfazer/refazer
+
+## 🤖 API de edição local para IA (Agent API)
+
+Para além do Assistente IA dentro do editor, existe uma **API REST local
+documentada** (`/api/agent`) que permite a um assistente de IA ou script
+inspecionar e editar o projeto de forma fiável: ler o estado estruturado
+(IDs estáveis, trilhas, in/out, transições, texto, áudio), criar/abrir/
+duplicar projetos, importar mídia, adicionar/mover/cortar/dividir/apagar
+clips, definir proporção/fps/resolução/duração, undo/redo,
+pré-visualização determinística e exportação **com verificação**
+(o backend abre e descodifica o MP4 resultante).
+
+Documentação completa: [docs/AGENT-API.md](docs/AGENT-API.md)
+
+As chaves de IA ficam **só no backend** (`backend/.env`) — nunca no
+frontend nem no browser.
 
 ## 🤖 Configurar as chaves de IA (opcional)
 

@@ -64,7 +64,8 @@ export default function App() {
     const name = prompt('Nome do projeto:', projName)
     if (!name) return
     setProjName(name)
-    await api.saveProject(name, { timeline: useStore.getState().tl })
+    const st = useStore.getState()
+    await api.saveProject(name, { timeline: st.tl, assetIds: st.projectAssets })
     useStore.getState().setToast(`Projeto "${name}" guardado`)
   }
 
@@ -75,10 +76,21 @@ export default function App() {
     try {
       const p = await api.loadProject(name)
       useStore.getState().loadTimeline(p.timeline as Timeline)
+      const st = useStore.getState()
+      const ids: string[] = (p as any).assetIds
+        || [...st.tl.video, ...st.tl.audio].map((c: any) => c.assetId).filter(Boolean)
+      st.setProjectAssets(Array.isArray(ids) ? ids : [])
       useStore.getState().setToast(`Projeto "${name}" aberto`)
     } catch (e: any) {
       useStore.getState().setToast('Erro: ' + (e.message || e))
     }
+  }
+
+  const newProj = () => {
+    if (!confirm('Criar um novo projeto? A linha do tempo atual será limpa (a mídia fica na biblioteca).')) return
+    useStore.getState().newProject()
+    setProjName('sem-nome')
+    useStore.getState().setToast('Novo projeto criado — importa a mídia que quiseres usar')
   }
 
   return (
@@ -86,11 +98,12 @@ export default function App() {
       <header className="topbar">
         <div className="logo"><img src="/logo.png" alt="VibeCut AI" className="logo-mark" /> VIBECUT <span className="logo-ai">BY TRTWXM</span></div>
         <div className="actions">
-          <button className="btn" onClick={() => setShowAI(true)}>✨ IA</button>
-          <button className="btn" onClick={() => setShowTpl(true)}>🪄 Templates</button>
-          <button className="btn" onClick={saveAs}>💾 Guardar</button>
-          <button className="btn" onClick={openProj}>📂 Abrir</button>
-          <button className="btn primary" onClick={() => setShowExport(true)}>⬇ Exportar</button>
+          <button className="btn" onClick={() => setShowAI(true)} aria-label="Abrir assistente de inteligência artificial" data-testid="btn-ai">✨ IA</button>
+          <button className="btn" onClick={() => setShowTpl(true)} aria-label="Abrir templates inteligentes" data-testid="btn-templates">🧤 Templates</button>
+          <button className="btn" onClick={newProj} aria-label="Criar novo projeto" data-testid="btn-new-project">🆕 Novo</button>
+          <button className="btn" onClick={saveAs} aria-label="Guardar projeto" data-testid="btn-save">💾 Guardar</button>
+          <button className="btn" onClick={openProj} aria-label="Abrir projeto" data-testid="btn-open">📂 Abrir</button>
+          <button className="btn primary" onClick={() => setShowExport(true)} aria-label="Exportar vídeo" data-testid="btn-export">⬇ Exportar</button>
         </div>
       </header>
 
