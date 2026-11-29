@@ -83,6 +83,14 @@ export const api = {
     j<{ name: string; file: string; url: string; duration: number; imported: string | null }[]>('/api/sfx'),
   importSfx: (name: string) =>
     j<import('./types').Asset>(`/api/sfx/import/${encodeURIComponent(name)}`, { method: 'POST' }),
+  listTemplates: () =>
+    j<{ id: string; emoji: string; name: string; desc: string; fields: string[] }[]>('/api/templates'),
+  applyTemplate: (template: string, assetIds: string[], params: Record<string, unknown>) =>
+    j<{ template: string; timeline: import('./types').Timeline; changes: string[] }>(
+      '/api/templates/apply',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ template, assetIds, params }) },
+    ),
   uploadSfx: (file: File) => {
     const fd = new FormData()
     fd.append('file', file)

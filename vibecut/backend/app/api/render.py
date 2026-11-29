@@ -26,6 +26,7 @@ def begin_render(body: RenderIn):
         # verdade do registry (ffprobe): se o vídeo não tem faixa de áudio, não
         # geramos [N:a] — evita "Stream specifier ':a' matches no streams"
         c["hasAudio"] = bool(a.get("hasAudio", True))
+        c["_type"] = a.get("type", "video")  # imagens entram com -loop 1 no motor
     # o backend calcula sempre os inícios (fonte única de verdade, igual à preview)
     v = tl.get("video", []) or []
     for c, st in zip(v, video_layout_starts(v)):

@@ -219,14 +219,21 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
     # ---------- entradas + vídeo ----------
     v_norm_labels = []
     for i, c in enumerate(v_clips):
-        cmd += ["-i", c["srcPath"]]
-        idx = n_in; n_in += 1
-        c["_inIdx"] = idx
         speed = max(0.25, min(4.0, float(c.get("speed", 1.0))))
         src_len = float(c["dur"]) * speed
-        fc = (f"[{idx}:v]trim=start={float(c.get('srcIn', 0)):.3f}:"
-              f"end={float(c.get('srcIn', 0)) + src_len:.3f},"
-              f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={fps},")
+        if c.get("_type") == "image":
+            # imagens: -loop 1 com duração do clip (sem trim/pts — não têm linha temporal)
+            cmd += ["-loop", "1", "-t", f"{float(c['dur']):.3f}", "-i", c["srcPath"]]
+            idx = n_in; n_in += 1
+            c["_inIdx"] = idx
+            fc = f"[{idx}:v]fps={fps},"
+        else:
+            cmd += ["-i", c["srcPath"]]
+            idx = n_in; n_in += 1
+            c["_inIdx"] = idx
+            fc = (f"[{idx}:v]trim=start={float(c.get('srcIn', 0)):.3f}:"
+                  f"end={float(c.get('srcIn', 0)) + src_len:.3f},"
+                  f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={fps},")
         if c.get("fit", "cover") == "contain":
             fc += (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
                    f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,")
@@ -339,7 +346,8 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
             v_norm_labels[-1] = f"[vnm{i}]"
 
         # áudio embutido do clip de vídeo (só se o original tiver faixa de áudio)
-        if not c.get("muted") and c.get("hasAudio", True):
+        if (not c.get("muted") and c.get("hasAudio", True)
+                and c.get("_type") != "image"):
             a_chain = _audio_chain(c, idx)
             ms = int(max(0.0, starts[i]) * 1000)
             lbla = f"[ca{len(alabels)}]"

@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .api import ai, ai_edit, media, projects, render, sfx
+from .api import ai, ai_edit, media, projects, render, sfx, templates
 from .core.paths import MEDIA_DIR
 
 app = FastAPI(title="VibeCut", version="0.1.0")
@@ -24,6 +24,7 @@ app.include_router(render.router, prefix="/api/render", tags=["render"])
 app.include_router(ai.router, prefix="/api/ai", tags=["ai"])
 app.include_router(ai_edit.router, prefix="/api/ai", tags=["ai-edit"])
 app.include_router(sfx.router, prefix="/api/sfx", tags=["sfx"])
+app.include_router(templates.router, prefix="/api/templates", tags=["templates"])
 
 
 @app.get("/api/health")

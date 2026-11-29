@@ -8,10 +8,12 @@ import TimelineView from './components/Timeline'
 import Inspector from './components/Inspector'
 import ExportDialog from './components/ExportDialog'
 import AIModal from './components/AIModal'
+import TemplateModal from './components/TemplateModal'
 
 export default function App() {
   const [showExport, setShowExport] = useState(false)
   const [showAI, setShowAI] = useState(false)
+  const [showTpl, setShowTpl] = useState(false)
   const [panel, setPanel] = useState<'media' | 'props'>('media')
   const [projName, setProjName] = useState('sem-nome')
   const toast = useStore((s) => s.toast)
@@ -85,6 +87,7 @@ export default function App() {
         <div className="logo"><img src="/logo.png" alt="VibeCut AI" className="logo-mark" /> VibeCut <span className="logo-ai">AI</span></div>
         <div className="actions">
           <button className="btn" onClick={() => setShowAI(true)}>✨ IA</button>
+          <button className="btn" onClick={() => setShowTpl(true)}>🪄 Templates</button>
           <button className="btn" onClick={saveAs}>💾 Guardar</button>
           <button className="btn" onClick={openProj}>📂 Abrir</button>
           <button className="btn primary" onClick={() => setShowExport(true)}>⬇ Exportar</button>
@@ -118,6 +121,7 @@ export default function App() {
       {toast && <div className="toast" onClick={() => useStore.getState().setToast('')}>{toast}</div>}
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showAI && <AIModal onClose={() => setShowAI(false)} />}
+      {showTpl && <TemplateModal onClose={() => setShowTpl(false)} />}
       <div className="version">{tl.video.length + tl.audio.length + tl.text.length} clips · VibeCut AI 0.2</div>
     </div>
   )
