@@ -74,3 +74,22 @@ No computador nada muda: o layout de 3 colunas mantém-se e o modo móvel só at
 - **Barra de ações do clipe (móvel)**: ao tocar num clipe aparece uma barra com ✂ Dividir, 🔄 Rodar, 🎵 Extrair áudio (vídeo), ⧉ Duplicar, 🎛 Ajustes e 🗑 Apagar
 
 Limitações: o áudio extraído não segue o clipe de vídeo se este for arrastado depois (re-extraia ou mova na faixa A1); a rotação é em passos de 90°.
+
+
+## 🎨 Color Studio (novidade)
+
+Estúdio de cor dedicado, num painel próprio (botão 🎨 Color Studio; no telemóvel, separador 🎨 Cor na barra inferior). Não interfere com a timeline.
+
+- **Correção básica**: exposição, contraste, realces, sombras, brancos, pretos, temperatura, tint, saturação, vibrance, balanço de brancos neutro
+- **Cor e tonalidade**: preto e branco com tom e contraste, duotone/Colorize, bi-color (sombras/realces), bleach bypass, solarização, luz solar, skylight, filtros graduados (ND, nevoeiro, quente)
+- **Looks criativos**: glamour glow (com cor), soft focus, halation, nevoeiro, grão de filme, vinheta com suavidade
+- **LUT**: importação de ficheiros .cube 3D com controlo de mistura
+- **Presets**: 12 pontos de partida (Natural, Warm Beauty, Cool Editorial, Vintage Film, Bleach Bypass, Glamour Glow, P&B, Midnight, Indian Summer, Graduado ND, Duotone, Cross Process) + presets próprios guardados no navegador (guardar, renomear, duplicar, eliminar). São pontos de partida, não reproduções exatas de presets Nik.
+- **Sessão**: antes/depois, força global, reset, copiar/colar graduação, aplicar a todos os clipes, undo/redo
+
+## Implementação e limites
+
+- Processamento por pixel num canvas intermédio (480 px na pré-visualização, até 1280 px na exportação), sempre igual em todas as frames (sem cintilação)
+- Preview e exportação usam o mesmo código (paridade); a qualidade máxima aplica-se só na exportação
+- Ajustes locais por máscara de rosto/sujeito/fundo não são suportados por este motor — os efeitos aplicam-se ao clipe inteiro
+- LUTs 1D não são suportadas; apenas .cube 3D
