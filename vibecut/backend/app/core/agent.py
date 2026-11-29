@@ -116,8 +116,12 @@ def save_project(proj: dict) -> Path:
 # Sessão ativa (memória) — projeto + histórico undo/redo
 # ---------------------------------------------------------------------------
 
-SESSION: dict = {"project": None, "past": [], "future": []}
+SESSION: dict = {"project": None, "past": [], "future": [], "rev": 0}
 MAX_HISTORY = 60
+
+
+def revision() -> int:
+    return SESSION.get("rev", 0)
 
 
 def active() -> dict | None:
@@ -146,15 +150,16 @@ def can_redo() -> int:
 
 
 def commit(mutator):
-    """Valida (mutator pode levantar), guarda histórico e aplica. Reversível."""
+    """Atómico: aplica a mutação numa CÓPIA do projeto — se qualquer passo
+    falhar, o projeto ativo fica intacto e não suja o histórico."""
+    import copy
     require_active()
-    _snapshot()
-    try:
-        note = mutator(SESSION["project"])
-    except Exception:
-        SESSION["past"].pop()
-        raise
+    cand = copy.deepcopy(SESSION["project"])
+    note = mutator(cand)
+    SESSION["past"] = (SESSION["past"] + [copy.deepcopy(SESSION["project"])])[-MAX_HISTORY:]
+    SESSION["project"] = cand
     SESSION["future"] = []
+    SESSION["rev"] = SESSION.get("rev", 0) + 1
     return note
 
 
@@ -164,6 +169,7 @@ def undo() -> bool:
     import copy
     SESSION["future"] = (SESSION["future"] + [copy.deepcopy(SESSION["project"])])[-MAX_HISTORY:]
     SESSION["project"] = SESSION["past"].pop()
+    SESSION["rev"] = SESSION.get("rev", 0) + 1
     return True
 
 
@@ -173,6 +179,7 @@ def redo() -> bool:
     import copy
     SESSION["past"] = (SESSION["past"] + [copy.deepcopy(SESSION["project"])])[-MAX_HISTORY:]
     SESSION["project"] = SESSION["future"].pop()
+    SESSION["rev"] = SESSION.get("rev", 0) + 1
     return True
 
 
@@ -279,6 +286,7 @@ def structured_state(proj: dict, registry: dict, exports: list | None = None) ->
                    {"name": "text", "clips": text}],
         "assets": list(assets.values()),
         "history": {"undo": can_undo(), "redo": can_redo()},
+        "revision": revision(),
         "exports": exports or [],
     }
 
@@ -647,3 +655,112 @@ def verify_export(path: str | Path) -> dict:
         return out
     out["verified"] = True
     return out
+
+
+# ---------------------------------------------------------------------------
+# Legendas (estilizadas) e lote atómico
+# ---------------------------------------------------------------------------
+
+SUB_PRESETS = {
+    "bonito": {"name": "Bonito", "size": 46, "color": "#ffffff", "bg": True,
+               "bgColor": "#0b0b0b", "bgAlpha": 0.55, "y": 0.85, "font": "Montserrat"},
+    "tiktok": {"name": "TikTok", "size": 54, "color": "#ffe23e", "bg": True,
+               "bgColor": "#0b0b0b", "bgAlpha": 0.75, "y": 0.82, "font": "Poppins ExtraBold"},
+    "cinema": {"name": "Cinema", "size": 44, "color": "#f5efe0", "bg": False,
+               "bgColor": "#0b0b0b", "bgAlpha": 0, "y": 0.88, "font": "Bebas Neue"},
+}
+
+
+def op_subtitles(proj: dict, segments: list, style: dict | None = None) -> str:
+    """Adiciona legendas (clips de texto) a partir de segmentos de transcrição.
+
+    segments: [{start, end, text}]; style: tamanho/cor/fundo/fonte/y —
+    campos livres; preset nomeado via /subtitles {preset}.
+    """
+    if not isinstance(segments, list) or not segments:
+        raise ValueError("segments deve ser uma lista não vazia [{start, end, text}]")
+    st = dict(SUB_PRESETS["bonito"])
+    st.update(style or {})
+    added = 0
+    for i, sgm in enumerate(segments):
+        try:
+            a, b = float(sgm["start"]), float(sgm["end"])
+            txt = str(sgm["text"]).strip()
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f"segmento {i} inválido — precisa de start, end e text")
+        if not txt:
+            continue
+        if b <= a:
+            b = a + 0.6
+        proj["timeline"]["text"].append({
+            "id": uuid.uuid4().hex[:10], "kind": "text", "text": txt,
+            "start": round(a, 3), "dur": round(max(0.4, b - a), 3),
+            "x": 0.5, "y": _num(st.get("y", 0.85), 0, 1),
+            "size": _num(st.get("size", 46), 8, 400), "color": st.get("color", "#ffffff"),
+            "bg": bool(st.get("bg", True)), "bgColor": st.get("bgColor", "#0b0b0b"),
+            "bgAlpha": _num(st.get("bgAlpha", 0.55), 0, 1), "bold": True, "italic": False,
+            "font": st.get("font", "Montserrat"), "fadeIn": 0.15, "fadeOut": 0.15,
+            "animIn": "fade", "animOut": "fade",
+        })
+        added += 1
+    if not added:
+        raise ValueError("nenhum segmento com texto válido")
+    return f"{added} legendas adicionadas (estilo {st.get('name', 'personalizado')})"
+
+
+BATCH_ACTIONS = {
+    "clip.add": lambda p, reg, o: op_add_clip(p, reg, o.get("spec") or o),
+    "clip.remove": lambda p, reg, o: op_remove_clip(p, o["id"]),
+    "clip.move": lambda p, reg, o: op_move_clip(p, o["id"], o.get("spec") or {k: v for k, v in o.items() if k in ("index", "start")}),
+    "clip.trim": lambda p, reg, o: op_trim_clip(p, reg, o["id"], o.get("spec") or {k: v for k, v in o.items() if k in ("srcIn", "srcOut", "dur", "start")}),
+    "clip.split": lambda p, reg, o: op_split_clip(p, o["id"], o.get("at", 0)),
+    "clip.duplicate": lambda p, reg, o: op_duplicate_clip(p, o["id"]),
+    "clip.update": lambda p, reg, o: op_update_clip(p, o["id"], o.get("patch") or {}),
+    "clip.transition": lambda p, reg, o: op_update_clip(p, o["id"], {"transition": {"type": o.get("type", "fade"), "dur": o.get("dur", 0.5)}}),
+    "settings": lambda p, reg, o: op_settings(p, {k: v for k, v in o.items() if k in ("aspect", "fps", "resolution")}),
+    "duration": lambda p, reg, o: op_set_duration(p, reg, o.get("seconds", 0)),
+    "subtitles": lambda p, reg, o: op_subtitles(p, o.get("segments") or [], o.get("style")),
+}
+
+
+def op_batch(proj: dict, registry: dict, ops: list) -> list[str]:
+    """Aplica uma lista de operações por ordem. ATÓMICO: se qualquer uma
+    falhar, nenhuma é aplicada (o commit() trabalha sobre uma cópia)."""
+    if not isinstance(ops, list) or not ops:
+        raise ValueError("ops deve ser uma lista não vazia de operações")
+    notes = []
+    for i, o in enumerate(ops):
+        if not isinstance(o, dict) or "action" not in o:
+            raise ValueError(f"operação {i} inválida — precisa de 'action'")
+        fn = BATCH_ACTIONS.get(o["action"])
+        if not fn:
+            raise ValueError(f"ação desconhecida '{o['action']}' — válidas: {sorted(BATCH_ACTIONS)}")
+        try:
+            notes.append(fn(proj, registry, o))
+        except KeyError as e:
+            raise ValueError(f"operação {i} ({o['action']}): falta o campo {e}")
+    return notes
+
+
+def capabilities() -> dict:
+    """Manifesto máquina-legível: tudo o que um agente pode fazer."""
+    return {
+        "schema": SCHEMA,
+        "revision": revision(),
+        "actions": sorted(BATCH_ACTIONS),
+        "clipKinds": {"video": {"patch": sorted(V_PATCH | {"srcIn", "dur"})},
+                      "audio": {"patch": sorted(A_PATCH)},
+                      "text": {"patch": sorted(T_PATCH)}},
+        "aspects": list(ASPECTS),
+        "resolutions": list(RESOLUTIONS),
+        "fps": {"min": FPS_MIN, "max": FPS_MAX},
+        "transitions": sorted(TRANSITION_TYPES),
+        "videoAnims": sorted(ANIMS),
+        "textAnims": sorted(T_ANIMS),
+        "subtitlePresets": {k: v["name"] for k, v in SUB_PRESETS.items()},
+        "filters": ["curve", "brightness", "contrast", "saturation", "hue", "sepia",
+                    "shadows", "mids", "highlights", "temperature", "tint",
+                    "autoWB", "vDenoise"],
+        "undoRedo": {"maxHistory": MAX_HISTORY},
+        "docs": "/api/agent/docs (docs/AGENT-API.md)",
+    }

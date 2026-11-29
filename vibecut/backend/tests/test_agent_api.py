@@ -20,7 +20,7 @@ def client(tmp_path, monkeypatch):
     (tmp_path / "projects").mkdir()
     (tmp_path / "media").mkdir()
     (tmp_path / "media" / "a1_clip.mp4").touch()
-    agent.SESSION.update({"project": None, "past": [], "future": []})
+    agent.SESSION.update({"project": None, "past": [], "future": [], "rev": 0})
     agent_api.EXPORTS.clear()
     reg = {
         "a1": {"id": "a1", "name": "clip.mp4", "file": "a1_clip.mp4", "type": "video",
@@ -227,3 +227,180 @@ def test_save_guarda_schema_completo_em_disco(client, tmp_path):
     assert len(data["timeline"]["video"]) == 1
     r = client.post("/api/agent/project/open", json={"name": "disco"})
     assert len(r.json()["tracks"][0]["clips"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Fase 5 — capabilities, polling, lote atómico, legendas, comando, listas
+# ---------------------------------------------------------------------------
+
+
+def test_capabilities(client):
+    r = client.get("/api/agent/capabilities")
+    assert r.status_code == 200
+    cap = r.json()
+    assert cap["schema"] == agent.SCHEMA
+    assert "clip.add" in cap["actions"] and "subtitles" in cap["actions"]
+    assert cap["subtitlePresets"] == {"bonito": "Bonito", "tiktok": "TikTok", "cinema": "Cinema"}
+    assert "fade" in cap["transitions"]
+    assert cap["undoRedo"]["maxHistory"] == agent.MAX_HISTORY
+    assert cap["revision"] == 0
+
+
+def test_state_since_polling(client):
+    client.post("/api/agent/project/new", json={"name": "poll"})
+    rev = client.get("/api/agent/state").json()["revision"]
+    r = client.get(f"/api/agent/state?since={rev}")
+    assert r.status_code == 200
+    body = r.json()
+    assert body == {"changed": False, "revision": rev}
+
+    client.post("/api/agent/settings", json={"aspect": "1:1"})
+    r = client.get(f"/api/agent/state?since={rev}")
+    body = r.json()
+    assert body["changed"] is True
+    assert body["revision"] == rev + 1
+    assert body["project"]["aspect"] == "1:1"
+
+
+def _track(st, name):
+    return next(t for t in st["tracks"] if t["name"] == name)
+
+
+def test_ops_batch_sucesso_e_uma_transacao(client):
+    client.post("/api/agent/project/new", json={"name": "batch"})
+    client.post("/api/agent/clip/add", json={"kind": "video", "assetId": "a1", "dur": 6.0})
+    cid = _track(client.get("/api/agent/state").json(), "video")["clips"][0]["id"]
+    rev0 = client.get("/api/agent/state").json()["revision"]
+    ops = [
+        {"action": "clip.add", "spec": {"kind": "video", "assetId": "a1", "dur": 4.0}},
+        {"action": "clip.add", "spec": {"kind": "video", "assetId": "a1", "dur": 3.0}},
+        {"action": "clip.transition", "id": cid, "type": "fade", "dur": 0.4},
+        {"action": "settings", "aspect": "9:16"},
+    ]
+    r = client.post("/api/agent/ops", json={"ops": ops})
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body["notes"]) == 4
+    assert body["revision"] == rev0 + 1          # uma só transação
+    st = client.get("/api/agent/state").json()
+    assert len(_track(st, "video")["clips"]) == 3
+    assert _track(st, "video")["clips"][0]["transition"]["type"] == "fade"
+    assert st["project"]["aspect"] == "9:16"
+    # um undo desfaz o lote inteiro
+    client.post("/api/agent/undo")
+    st = client.get("/api/agent/state").json()
+    assert len(_track(st, "video")["clips"]) == 1
+    assert st["project"]["aspect"] == "16:9"
+
+
+def test_ops_batch_atomico(client):
+    client.post("/api/agent/project/new", json={"name": "atomico"})
+    client.post("/api/agent/clip/add", json={"kind": "video", "assetId": "a1", "dur": 5.0})
+    cid = _track(client.get("/api/agent/state").json(), "video")["clips"][0]["id"]
+    before = client.get("/api/agent/state").json()
+    ops = [
+        {"action": "clip.add", "spec": {"kind": "video", "assetId": "a1", "dur": 2.0}},
+        {"action": "clip.update", "id": cid, "patch": {"volume": 0.5}},
+        {"action": "clip.trim", "id": "nao-existe", "dur": 1.0},   # falha
+        {"action": "settings", "aspect": "9:16"},
+    ]
+    r = client.post("/api/agent/ops", json={"ops": ops})
+    assert r.status_code == 400
+    assert "nao-existe" in r.json()["detail"]
+    after = client.get("/api/agent/state").json()
+    assert after == before                        # estado E histórico intactos
+
+
+def test_ops_batch_acao_desconhecida(client):
+    client.post("/api/agent/project/new", json={"name": "desconh"})
+    r = client.post("/api/agent/ops", json={"ops": [{"action": "clip.explode"}]})
+    assert r.status_code == 400
+    assert "clip.explode" in r.json()["detail"]
+
+
+def test_subtitles_preset_e_custom_style(client):
+    client.post("/api/agent/project/new", json={"name": "subs"})
+    segs = [{"start": 0.0, "end": 1.5, "text": "Olá mundo"},
+            {"start": 2.0, "end": 3.5, "text": "Segunda linha"}]
+    r = client.post("/api/agent/subtitles", json={"segments": segs, "preset": "tiktok"})
+    assert r.status_code == 200
+    texts = _track(r.json(), "text")["clips"]
+    assert len(texts) == 2
+    assert texts[0]["text"] == "Olá mundo"
+    assert texts[0]["style"]["color"] == "#ffe23e"   # preset tiktok
+    assert texts[0]["start"] == 0.0 and texts[0]["dur"] == 1.5
+
+    r = client.post("/api/agent/subtitles",
+                    json={"segments": [{"start": 5.0, "end": 6.0, "text": "x"}],
+                          "style": {"color": "#ff0000", "size": 30}})
+    texts = _track(r.json(), "text")["clips"]
+    assert texts[-1]["style"]["color"] == "#ff0000" and texts[-1]["style"]["size"] == 30
+
+
+def test_subtitles_validacoes(client):
+    client.post("/api/agent/project/new", json={"name": "subv"})
+    r = client.post("/api/agent/subtitles", json={"segments": [], "preset": "tiktok"})
+    assert r.status_code == 400
+    r = client.post("/api/agent/subtitles",
+                    json={"segments": [{"start": 0, "end": 1, "text": "x"}],
+                          "preset": "3d"})
+    assert r.status_code == 400
+    assert "3d" in r.json()["detail"]
+    r = client.post("/api/agent/subtitles",
+                    json={"segments": [{"start": "a", "text": "x"}]})
+    assert r.status_code == 400
+
+
+def test_media_list_scoped_por_projeto(client):
+    client.post("/api/agent/project/new", json={"name": "medialist"})
+    r = client.get("/api/agent/media")
+    assert r.status_code == 200
+    assert r.json()["assets"] == []               # projeto novo, média isolada
+    # adicionar a média do registo ao projeto via ops
+    r = client.post("/api/agent/ops", json={"ops": [
+        {"action": "clip.add", "spec": {"kind": "video", "assetId": "a1", "dur": 2.0}}]})
+    assert r.status_code == 200, r.text
+    r = client.get("/api/agent/media")
+    a = r.json()["assets"][0]
+    assert a["id"] == "a1" and a["inProject"] is True
+    assert a["fileExists"] is True and a["status"] == "pronto"
+
+
+def test_exports_lista(client):
+    client.post("/api/agent/project/new", json={"name": "explist"})
+    r = client.get("/api/agent/exports")
+    assert r.status_code == 200 and r.json()["exports"] == []
+
+
+def test_command_local_sem_llm(client):
+    client.post("/api/agent/project/new", json={"name": "cmd"})
+    client.post("/api/agent/clip/add", json={"kind": "video", "assetId": "a1", "dur": 6.0})
+    client.post("/api/agent/clip/add", json={"kind": "video", "assetId": "a1", "dur": 4.0})
+    r = client.post("/api/agent/command", json={"text": "transições cinematográficas"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["source"] == "local"
+    assert body["ops"][0]["op"] == "set_transitions"
+    assert body["changes"]
+    clips = _track(client.get("/api/agent/state").json(), "video")["clips"]
+    assert clips[0]["transition"]["type"] != "none"   # aplicado ao clip anterior ao último
+    assert clips[1]["transition"]["type"] == "none"
+    assert clips[0]["filters"].get("curve")           # filtro cinema aplicado
+    ttype = clips[0]["transition"]["type"]
+    # undo desfaz o comando inteiro
+    client.post("/api/agent/undo")
+    clips = _track(client.get("/api/agent/state").json(), "video")["clips"]
+    assert clips[0]["transition"]["type"] != ttype or clips[0]["transition"]["type"] == "none"
+    assert clips[0]["filters"] == {}
+
+
+def test_command_desconhecido(client):
+    client.post("/api/agent/project/new", json={"name": "cmdx"})
+    r = client.post("/api/agent/command", json={"text": "faz-me um sanduiche"})
+    assert r.status_code == 400
+    assert "não reconheci" in r.json()["detail"]
+
+
+def test_command_sem_projeto(client):
+    r = client.post("/api/agent/command", json={"text": "transições"})
+    assert r.status_code == 409

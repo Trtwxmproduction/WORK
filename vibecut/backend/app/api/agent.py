@@ -20,6 +20,8 @@ router = APIRouter()
 
 EXPORTS: dict = {}
 _EXPORT_LOCK = threading.Lock()
+SESSION_LOCK = threading.Lock()
+_LOCK_TIMEOUT = 10.0
 
 
 def _state() -> dict:
@@ -36,12 +38,16 @@ def _need_project():
 
 
 def _agent_op(fn):
+    if not SESSION_LOCK.acquire(timeout=_LOCK_TIMEOUT):
+        raise HTTPException(409, "servidor ocupado a processar outra operação de edição — tenta de novo")
     try:
         return fn()
     except (ValueError, FileNotFoundError, PermissionError) as e:
         code = 404 if isinstance(e, FileNotFoundError) else \
             409 if isinstance(e, PermissionError) else 400
         raise HTTPException(code, str(e))
+    finally:
+        SESSION_LOCK.release()
 
 
 # ---------------------------------------------------------------------------
@@ -49,13 +55,48 @@ def _agent_op(fn):
 # ---------------------------------------------------------------------------
 
 @router.get("/state")
-def state():
+def state(since: int | None = None):
+    """Estado completo; com ?since=N devolve apenas {changed, revision}
+    se a revisão não mudou (polling barato para automação)."""
+    if since is not None and since == agent.revision():
+        return {"changed": False, "revision": agent.revision()}
     if not agent.active():
         return {"schema": agent.SCHEMA, "project": None, "tracks": [], "assets": [],
-                "history": {"undo": 0, "redo": 0},
+                "history": {"undo": 0, "redo": 0}, "revision": agent.revision(),
+                "changed": True,
                 "exports": list(EXPORTS.values()),
                 "hint": "POST /api/agent/project/new para criar ou /project/open para abrir"}
-    return _state()
+    return {**_state(), "changed": True}
+
+
+@router.get("/capabilities")
+def get_capabilities():
+    return agent.capabilities()
+
+
+@router.get("/media")
+def media_list():
+    """Média do projeto ativo (isolada por projeto) com estado de ficheiro."""
+    _need_project()
+    reg = load_registry()
+    out = []
+    for aid in agent.active().get("assetIds", []):
+        a = reg.get(aid)
+        if not a:
+            out.append({"id": aid, "status": "registo em falta", "inProject": True})
+            continue
+        path = agent.MEDIA_DIR / a.get("file", "")
+        out.append({**a, "inProject": True,
+                    "fileExists": path.exists(),
+                    "status": "pronto" if path.exists() else "ficheiro em falta"})
+    return {"assets": out}
+
+
+@router.get("/exports")
+def exports_list():
+    with _EXPORT_LOCK:
+        return {"exports": sorted(EXPORTS.values(),
+                                  key=lambda e: e.get("jobId", ""))}
 
 
 @router.get("/project/list")
@@ -82,7 +123,8 @@ def project_new(body: NewIn):
                                  "reenvia com overwrite:true para confirmar, ou usa outro nome")
     proj = agent.default_project(body.name, body.aspect, body.fps)
     agent.save_project(proj)
-    agent.SESSION.update({"project": proj, "past": [], "future": []})
+    with SESSION_LOCK:
+        agent.SESSION.update({"project": proj, "past": [], "future": [], "rev": 0})
     return _state()
 
 
@@ -98,7 +140,8 @@ def project_open(body: OpenIn):
         raise HTTPException(404, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
-    agent.SESSION.update({"project": proj, "past": [], "future": []})
+    with SESSION_LOCK:
+        agent.SESSION.update({"project": proj, "past": [], "future": [], "rev": 0})
     return _state()
 
 
@@ -147,7 +190,8 @@ def project_delete(name: str, confirm: bool = False):
                                  f"'{agent.safe_name(name)}' permanentemente")
     p.unlink()
     if agent.active() and agent.active()["name"] == agent.safe_name(name):
-        agent.SESSION.update({"project": None, "past": [], "future": []})
+        with SESSION_LOCK:
+            agent.SESSION.update({"project": None, "past": [], "future": [], "rev": 0})
     return {"ok": True, "deleted": agent.safe_name(name)}
 
 
@@ -197,7 +241,7 @@ def media_status(aid: str):
     if not a:
         raise HTTPException(404, "mídia não encontrada na biblioteca")
     from pathlib import Path as _P
-    path = MEDIA_DIR / a.get("file", "")
+    path = agent.MEDIA_DIR / a.get("file", "")
     return {**a, "inProject": aid in agent.active().get("assetIds", []),
             "fileExists": path.exists(),
             "status": "pronto" if path.exists() else "ficheiro em falta"}
@@ -335,6 +379,90 @@ def duration(body: DurationIn):
     note = _agent_op(lambda: agent.commit(
         lambda p: agent.op_set_duration(p, load_registry(), body.seconds)))
     return {**_state(), "note": note}
+
+
+# ---------------------------------------------------------------------------
+# Lote atómico, legendas e comando em linguagem natural
+# ---------------------------------------------------------------------------
+
+class OpsIn(BaseModel):
+    ops: list[dict]
+
+
+@router.post("/ops")
+def ops_batch(body: OpsIn):
+    """Aplica várias operações NUMA só transação do histórico.
+    ATÓMICO: se qualquer operação falhar, nada é aplicado."""
+    notes = _agent_op(lambda: agent.commit(
+        lambda p: agent.op_batch(p, load_registry(), body.ops)))
+    return {**_state(), "notes": notes}
+
+
+class SubtitlesIn(BaseModel):
+    segments: list[dict]
+    preset: str | None = None
+    style: dict | None = None
+
+
+@router.post("/subtitles")
+def subtitles(body: SubtitlesIn):
+    style = dict(body.style or {})
+    if body.preset:
+        if body.preset not in agent.SUB_PRESETS:
+            raise HTTPException(400, f"preset desconhecido '{body.preset}' "
+                                     f"— válidos: {sorted(agent.SUB_PRESETS)}")
+        style = {**agent.SUB_PRESETS[body.preset], **style}
+    note = _agent_op(lambda: agent.commit(
+        lambda p: agent.op_subtitles(p, body.segments,
+                                     style or None)))
+    return {**_state(), "note": note}
+
+
+class CommandIn(BaseModel):
+    text: str
+    useLLM: bool = False
+    analysis: dict = {}
+    segments: list = []
+    subtitleStyle: dict = {}
+    musicAsset: dict | None = None
+
+
+@router.post("/command")
+def command(body: CommandIn):
+    """Comando em linguagem natural sobre o projeto ativo.
+    Motor local sempre disponível; useLLM:true usa a chave do backend
+    (opcional, pode falhar sem rede). Aplicado numa única transação."""
+    from .ai_edit import llm_ops
+    from ..core.ai_edit import apply_operations, parse_command
+    ops, source = None, "local"
+    if body.useLLM:
+        ops = llm_ops(body.text)
+        if ops:
+            source = "llm"
+    if not ops:
+        ops = parse_command(body.text)
+    if not ops:
+        raise HTTPException(400, "não reconheci nenhum comando — tenta «remove os "
+                                 "silêncios», «adiciona legendas animadas», "
+                                 "«transições cinematográficas», «filtro de cinema», "
+                                 "«traduz para inglês», «remove ruído»")
+    ctx = {
+        "silences": body.analysis.get("silences", []),
+        "scenes": body.analysis.get("scenes", []),
+        "duration": body.analysis.get("duration", 0),
+        "segments": body.segments,
+        "subtitle_style": body.subtitleStyle,
+        "music_asset": body.musicAsset,
+    }
+
+    def _apply(p):
+        import copy as _copy
+        new_tl, changes = apply_operations(_copy.deepcopy(p["timeline"]), ops, ctx)
+        p["timeline"] = new_tl
+        return changes or [f"comando aplicado ({source})"]
+
+    changes = _agent_op(lambda: agent.commit(_apply))
+    return {**_state(), "ops": ops, "source": source, "changes": changes}
 
 
 # ---------------------------------------------------------------------------

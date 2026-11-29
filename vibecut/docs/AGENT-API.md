@@ -43,6 +43,8 @@ serve o editor — não precisa de portas extra).
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/state` | Estado estruturado completo do projeto ativo |
+| GET | `/state?since=N` | Polling: se a revisão ainda é `N`, devolve só `{"changed": false, "revision": N}` |
+| GET | `/capabilities` | Manifesto máquina-legível (ações, presets, transições, filtros, limites) |
 | POST | `/project/new` | Criar projeto (`{name, aspect?, fps?, overwrite?}`) |
 | POST | `/project/open` | Abrir projeto de disco (`{name}`) |
 | POST | `/project/save` | Guardar projeto ativo em disco |
@@ -79,6 +81,8 @@ serve o editor — não precisa de portas extra).
               "hasVideo": true, "hasAudio": true, "url": "/media/files/a1_clip.mp4",
               "inProject": true, "fileExists": true}],
   "history": {"undo": 3, "redo": 0},
+  "revision": 4,
+  "changed": true,
   "exports": []
 }
 ```
@@ -94,6 +98,7 @@ serve o editor — não precisa de portas extra).
 | Método | Rota | Descrição |
 |---|---|---|
 | POST | `/media/import` | Importar ficheiro (multipart `file`) para o projeto ativo |
+| GET | `/media` | Média do projeto ativo (isolada por projeto) com `fileExists`/`status` |
 | GET | `/media/{id}` | Estado da mídia (existe, tipo, duração, `inProject`) |
 
 A importação devolve o asset completo com `hasVideo`/`hasAudio` reais
@@ -174,6 +179,73 @@ e devolve:
 `verification.verified: false` inclui `error` com o motivo (ex.: ficheiro
 ilegível). O mesmo endpoint do editor (`/api/render/{id}`) também verifica.
 
+## Lote atómico, legendas e comando em linguagem natural
+
+| Método | Rota | Descrição |
+|---|---|---|
+| POST | `/ops` | Lote de operações NUMA transação do histórico (atómico) |
+| POST | `/subtitles` | Legendas a partir de segmentos (`{segments, preset?, style?}`) |
+| POST | `/command` | Comando em linguagem natural (`{text, useLLM?}`) sobre o projeto ativo |
+| GET | `/exports` | Lista das exportações desta sessão do servidor |
+
+### POST /ops — lote atómico
+
+```json
+{"ops": [
+  {"action": "clip.add", "spec": {"kind": "video", "assetId": "a1", "dur": 4}},
+  {"action": "clip.add", "spec": {"kind": "video", "assetId": "a1", "dur": 3}},
+  {"action": "clip.transition", "id": "ab12cd34ef", "type": "fade", "dur": 0.4},
+  {"action": "settings", "aspect": "9:16"},
+  {"action": "subtitles", "segments": [{"start": 0, "end": 1.5, "text": "Olá"}], "preset": "tiktok"}
+]}
+```
+
+Ações válidas (ver `GET /capabilities` → `actions`): `clip.add`, `clip.remove`,
+`clip.move`, `clip.trim`, `clip.split`, `clip.duplicate`, `clip.update`,
+`clip.transition`, `settings`, `duration`, `subtitles`.
+
+**Atómico:** se qualquer operação falhar (400), NENHUMA é aplicada e o
+histórico fica intacto. Em caso de sucesso, um único `undo` desfaz o lote
+todo e a `revision` avança exatamente 1. Resposta: `{**estado, "notes": [...]}`.
+
+### POST /subtitles — legendas estilizadas
+
+```json
+{"segments": [{"start": 0, "end": 1.5, "text": "Olá mundo"}],
+ "preset": "tiktok",
+ "style": {"color": "#ff0000"}}
+```
+
+`preset`: `bonito` | `tiktok` | `cinema` (opcional); campos de `style`
+sobrepõem o preset. Cria clips de texto na trilha `text` (visíveis em
+`GET /state`); presets listados em `GET /capabilities` → `subtitlePresets`.
+
+### POST /command — comando em linguagem natural
+
+```json
+{"text": "remove os silêncios", "useLLM": false,
+ "analysis": {"silences": [{"start": 2, "end": 3.4}]},
+ "segments": [{"start": 0, "end": 1.2, "text": "oi"}]}
+```
+
+- Motor local PT **sempre** disponível (offline, determinístico).
+- `useLLM: true` tenta converter a instrução em operações com a chave do
+  backend (opcional; sem rede/chave cai no motor local).
+- O resultado é aplicado ao projeto ativo numa única transação (um `undo`
+  desfaz tudo). Comando não reconhecido → 400 com sugestões.
+
+### GET /capabilities — manifesto para agentes
+
+```json
+{"schema": "vibecut-agent/1", "revision": 0,
+ "actions": ["clip.add", "clip.remove"],
+ "clipKinds": {"video": {"patch": []}, "audio": {"patch": []}, "text": {"patch": []}},
+ "aspects": ["16:9", "9:16", "1:1", "4:5"], "resolutions": ["480", "720", "1080"],
+ "fps": {"min": 24, "max": 60}, "transitions": [],
+ "subtitlePresets": {"bonito": "Bonito", "tiktok": "TikTok", "cinema": "Cinema"},
+ "undoRedo": {"maxHistory": 60}}
+```
+
 ## Exemplo: sessão completa com curl
 
 ```bash
@@ -226,5 +298,8 @@ curl -s -X POST $B/undo
 ```bash
 cd vibecut/backend
 pip install pytest httpx
-python -m pytest tests/test_agent.py tests/test_agent_api.py -v
+python -m pytest tests/test_agent.py tests/test_agent_api.py tests/test_ai.py -v
 ```
+
+69 testes da Agent API + IA (incluem atomicidade do lote, `state?since`,
+legendas com presets e comando local sem rede).

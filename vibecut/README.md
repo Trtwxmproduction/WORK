@@ -51,7 +51,7 @@ pip install -r requirements.txt pytest httpx
 python -m pytest tests -v
 ```
 
-66+ testes cobrem: atempo, escape de drawtext, layout da linha do tempo
+78+ testes cobrem: atempo, escape de drawtext, layout da linha do tempo
 (inícios com transições), timeline do frontend sem `start` (bug corrigido),
 vídeo sem faixa de áudio (bug corrigido), `/api/health` (bug corrigido),
 texto multilinha e upload real com ffprobe, e a **Agent API** (`tests/test_agent.py`,
@@ -110,7 +110,12 @@ inspecionar e editar o projeto de forma fiável: ler o estado estruturado
 duplicar projetos, importar mídia, adicionar/mover/cortar/dividir/apagar
 clips, definir proporção/fps/resolução/duração, undo/redo,
 pré-visualização determinística e exportação **com verificação**
-(o backend abre e descodifica o MP4 resultante).
+(o backend abre e descodifica o MP4 resultante). Para automação há ainda:
+**lote atómico de operações** (`POST /ops` — tudo ou nada, um `undo` desfaz
+o lote), **legendas estilizadas** com presets (`POST /subtitles`), **comando
+em linguagem natural** com motor local offline (`POST /command`), **manifesto
+de capacidades** (`GET /capabilities`), **polling barato** (`GET /state?since=N`)
+e contador de **revisão** em todas as respostas de estado.
 
 Documentação completa: [docs/AGENT-API.md](docs/AGENT-API.md)
 
