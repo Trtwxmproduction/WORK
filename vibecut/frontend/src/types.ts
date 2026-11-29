@@ -89,6 +89,10 @@ export type TClip = {
   fadeOut: number
   animIn: string
   animOut: string
+  glass?: boolean
+  bgRadius?: number
+  borderColor?: string
+  borderAlpha?: number
 }
 
 export type Clip = VClip | AClip | TClip

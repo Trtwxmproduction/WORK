@@ -51,7 +51,7 @@ pip install -r requirements.txt pytest httpx
 python -m pytest tests -v
 ```
 
-78+ testes cobrem: atempo, escape de drawtext, layout da linha do tempo
+89+ testes cobrem: atempo, escape de drawtext, layout da linha do tempo
 (inícios com transições), timeline do frontend sem `start` (bug corrigido),
 vídeo sem faixa de áudio (bug corrigido), `/api/health` (bug corrigido),
 texto multilinha e upload real com ffprobe, e a **Agent API** (`tests/test_agent.py`,
@@ -114,8 +114,18 @@ pré-visualização determinística e exportação **com verificação**
 **lote atómico de operações** (`POST /ops` — tudo ou nada, um `undo` desfaz
 o lote), **legendas estilizadas** com presets (`POST /subtitles`), **comando
 em linguagem natural** com motor local offline (`POST /command`), **manifesto
-de capacidades** (`GET /capabilities`), **polling barato** (`GET /state?since=N`)
-e contador de **revisão** em todas as respostas de estado.
+de capacidades** (`GET /capabilities`), **polling barato** (`GET /state?since=N`),
+contador de **revisão** em todas as respostas de estado, **títulos animados**
+(`POST /titles`) e catálogo de estilos (`GET /presets`).
+
+**Tipografia Apple + Liquid Glass**: presets de legendas `apple`, `liquid-glass`,
+`apple-rounded` e `apple-serif` (fontes SF Pro Display/Rounded e New York) com
+vidro fosco (brilho, contorno e cantos arredondados na preview; caixa
+translúcida na exportação), **animação "máquina de escrever"** estilo CapCut e
+títulos animados estilo Apple/Final Cut. Na timeline: botões **🅰 Título** e
+**🫧 Liquid Glass**, painel de informação do clip selecionado (início, duração,
+src in/out, streams V/A, fonte e animações) e cabeças de trilha com papéis
+coloridos estilo Final Cut (vídeo/áudio/texto).
 
 Documentação completa: [docs/AGENT-API.md](docs/AGENT-API.md)
 

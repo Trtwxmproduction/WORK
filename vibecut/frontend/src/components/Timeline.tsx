@@ -190,14 +190,30 @@ export default function Timeline() {
         </label>
         <button className="btn tiny" onClick={zoomFit} title="Ajustar à janela"
           aria-label="Ajustar zoom à janela" data-testid="btn-zoom-fit">⤢ Ajustar</button>
+        <span className="sep" />
+        <button className="btn" onClick={() => useStore.getState().addTextClip({
+          text: 'O teu título', size: 84, color: '#ffffff', bg: false, bold: true,
+          font: 'SF Pro Display', y: 0.42, animIn: 'pop', animOut: 'fade',
+          fadeIn: 0.5, fadeOut: 0.5, start: Math.round(useStore.getState().playhead * 10) / 10,
+        })} title="Adicionar título animado estilo Apple" aria-label="Adicionar título animado"
+          data-testid="btn-add-title">🅰 Título</button>
+        <button className="btn" onClick={() => useStore.getState().addTextClip({
+          text: 'Legenda', size: 46, color: '#ffffff', bg: true, glass: true,
+          bgColor: '#1c1c1e', bgAlpha: 0.28, bgRadius: 16,
+          borderColor: '#ffffff', borderAlpha: 0.45, bold: false,
+          font: 'SF Pro Display', y: 0.85, animIn: 'pop', animOut: 'fade',
+          fadeIn: 0.3, fadeOut: 0.3, start: Math.round(useStore.getState().playhead * 10) / 10,
+        })} title="Adicionar legenda em Liquid Glass (vidro fosco Apple)"
+          aria-label="Adicionar legenda Liquid Glass" data-testid="btn-add-glass">🫧 Liquid Glass</button>
+        {sel && <SelInfo sel={sel} />}
       </div>
 
       <div className="tl-body">
         <div className="tl-heads">
           <div className="thead ruler-head" style={{ height: RULER_H }} />
-          <div className="thead" style={{ height: LANE_H.video }}><span className="tk">V1</span> 🎬 Vídeo</div>
-          <div className="thead" style={{ height: LANE_H.audio }}><span className="tk">A1</span> 🎵 Áudio</div>
-          <div className="thead" style={{ height: LANE_H.text }}><span className="tk">T1</span> 🔤 Texto</div>
+          <div className="thead role-video" style={{ height: LANE_H.video }}><span className="tk">V1</span> 🎬 Vídeo</div>
+          <div className="thead role-audio" style={{ height: LANE_H.audio }}><span className="tk">A1</span> 🎵 Áudio</div>
+          <div className="thead role-text" style={{ height: LANE_H.text }}><span className="tk">T1</span> 🔤 Texto</div>
         </div>
 
         <div className="tl-scroll" ref={trackRef} onPointerDown={seek}>
@@ -300,6 +316,30 @@ export default function Timeline() {
 
 function findClip(tl: any, kind: string, id: string): Clip | undefined {
   return (tl[kind === 'video' ? 'video' : kind === 'audio' ? 'audio' : 'text'] as any[]).find((c) => c.id === id)
+}
+
+/** Painel de informação do clip selecionado (estilo Final Cut, para AT e automação). */
+function SelInfo({ sel }: { sel: { kind: 'video' | 'audio' | 'text'; id: string } }) {
+  const tl = useStore((s) => s.tl)
+  const assets = useStore((s) => s.assets)
+  const c = findClip(tl, sel.kind, sel.id) as any
+  if (!c) return null
+  const asset = assets.find((a) => a.id === c.assetId)
+  const label = sel.kind === 'video' ? '🎥 Vídeo'
+    : sel.kind === 'audio' ? '🎵 Áudio' : '💬 Texto'
+  const streams = asset ? (asset.hasVideo && asset.hasAudio ? 'V+A' : asset.hasVideo ? 'V' : 'A') : ''
+  const parts = [
+    `início ${Number(c.start ?? 0).toFixed(2)}s`,
+    `dur ${Number(c.dur).toFixed(2)}s`,
+    ...(sel.kind === 'video' ? [`src ${Number(c.srcIn ?? 0).toFixed(2)}s`, streams] : []),
+    ...(sel.kind === 'text' ? [`fonte ${c.font}`, `anim ${c.animIn}/${c.animOut}`, c.glass ? 'liquid glass' : ''] : []),
+  ].filter(Boolean)
+  return (
+    <span className="tl-info" data-testid="tl-info" role="status"
+      aria-label={`Clip selecionado: ${label}. ${parts.join(', ')}`}>
+      <b>{label}</b> {parts.join(' · ')}
+    </span>
+  )
 }
 
 function layOfStarts(video: any[]): number[] {

@@ -240,7 +240,11 @@ def test_capabilities(client):
     cap = r.json()
     assert cap["schema"] == agent.SCHEMA
     assert "clip.add" in cap["actions"] and "subtitles" in cap["actions"]
-    assert cap["subtitlePresets"] == {"bonito": "Bonito", "tiktok": "TikTok", "cinema": "Cinema"}
+    assert cap["subtitlePresets"]["bonito"] == "Bonito"
+    assert "apple" in cap["subtitlePresets"] and "liquid-glass" in cap["subtitlePresets"]
+    assert "apple-title" in cap["titlePresets"]
+    assert "SF Pro Display" in cap["appleFonts"]
+    assert "typewriter" in cap["textAnims"]
     assert "fade" in cap["transitions"]
     assert cap["undoRedo"]["maxHistory"] == agent.MAX_HISTORY
     assert cap["revision"] == 0
@@ -404,3 +408,36 @@ def test_command_desconhecido(client):
 def test_command_sem_projeto(client):
     r = client.post("/api/agent/command", json={"text": "transições"})
     assert r.status_code == 409
+
+
+def test_titles_endpoint(client):
+    client.post("/api/agent/project/new", json={"name": "tit"})
+    r = client.post("/api/agent/titles",
+                    json={"text": "VibeCut", "preset": "apple-title", "start": 0.5, "dur": 3})
+    assert r.status_code == 200, r.text
+    t = _track(r.json(), "text")["clips"]
+    assert t[0]["text"] == "VibeCut" and t[0]["style"]["font"] == "SF Pro Display"
+    assert r.json()["history"]["undo"] == 1
+
+    r = client.post("/api/agent/titles", json={"text": "x", "preset": "3d"})
+    assert r.status_code == 400
+
+
+def test_presets_endpoint(client):
+    r = client.get("/api/agent/presets")
+    assert r.status_code == 200
+    p = r.json()
+    assert "liquid-glass" in p["subtitles"] and "apple" in p["subtitles"]
+    assert p["subtitles"]["liquid-glass"]["glass"] is True
+    assert "lower-third" in p["titles"]
+    assert "SF Pro Display" in p["appleFonts"]
+    assert "typewriter" in p["textAnims"]
+
+
+def test_subtitles_preset_apple_glass(client):
+    client.post("/api/agent/project/new", json={"name": "glassub"})
+    r = client.post("/api/agent/subtitles", json={
+        "segments": [{"start": 0, "end": 1, "text": "olá"}], "preset": "apple"})
+    assert r.status_code == 200
+    st = _track(r.json(), "text")["clips"][0]
+    assert st["style"]["glass"] is True and st["style"]["font"] == "SF Pro Display"

@@ -4,7 +4,7 @@ import { api } from '../api'
 import { FILTER_PRESETS, filterString } from './Preview'
 import { TClip, VClip, AClip } from '../types'
 
-const FONTS = ['Montserrat', 'Poppins ExtraBold', 'Bebas Neue', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
+const FONTS = ['SF Pro Display', 'SF Pro Rounded', 'New York', 'Montserrat', 'Poppins ExtraBold', 'Bebas Neue', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
 
 /** Curvas de cor — mesmos nomes do backend (CURVE_PRESETS). */
 const CURVES: [string, string][] = [
@@ -63,6 +63,12 @@ const TEXT_STYLES: Record<string, { label: string; p: Partial<TClip> }> = {
   tiktokgold: { label: '💰 TikTok Gold', p: { color: '#ffe23e', bg: true, bgColor: '#0b0b0b', bgAlpha: 0.75, bold: true, font: 'Poppins ExtraBold', size: 64, animIn: 'pop', fadeIn: 0.25, fadeOut: 0.2 } },
   impacto: { label: '⚡ Título Impacto', p: { color: '#ffffff', bg: false, bold: true, font: 'Bebas Neue', size: 88, y: 0.42, animIn: 'slide', fadeIn: 0.4, fadeOut: 0.35 } },
   legenda: { label: '💬 Legenda limpa', p: { color: '#ffffff', bg: true, bgColor: '#0b0b0b', bgAlpha: 0.55, bold: true, font: 'Montserrat', size: 46, y: 0.85, animIn: 'slide', fadeIn: 0.15, fadeOut: 0.15 } },
+  // ---- Apple + Liquid Glass ----
+  appleGlass: { label: '🫧 Liquid Glass', p: { color: '#ffffff', bg: true, glass: true, bgColor: '#1c1c1e', bgAlpha: 0.28, bgRadius: 16, borderColor: '#ffffff', borderAlpha: 0.45, bold: false, font: 'SF Pro Display', size: 46, y: 0.85, animIn: 'pop', fadeIn: 0.3, fadeOut: 0.3 } },
+  appleSF: { label: ' Apple SF', p: { color: '#ffffff', bg: true, glass: true, bgColor: '#1c1c1e', bgAlpha: 0.38, bgRadius: 12, borderColor: '#ffffff', borderAlpha: 0.3, bold: false, font: 'SF Pro Display', size: 44, y: 0.86, animIn: 'slide', fadeIn: 0.2, fadeOut: 0.2 } },
+  appleRounded: { label: '⭕ SF Rounded', p: { color: '#f5f5f7', bg: true, glass: true, bgColor: '#1c1c1e', bgAlpha: 0.42, bgRadius: 18, borderColor: '#ffffff', borderAlpha: 0.25, bold: true, font: 'SF Pro Rounded', size: 46, y: 0.86, animIn: 'pop', fadeIn: 0.25, fadeOut: 0.25 } },
+  appleTitle: { label: '🅰 Título Apple', p: { color: '#ffffff', bg: false, bold: true, font: 'SF Pro Display', size: 84, y: 0.42, animIn: 'pop', fadeIn: 0.5, fadeOut: 0.5 } },
+  maquina: { label: '⌨ Máquina de escrever', p: { color: '#f5f5f7', bg: false, bold: false, font: 'SF Pro Text', size: 48, animIn: 'typewriter', fadeIn: 1.2, fadeOut: 0.3 } },
 }
 
 export default function Inspector() {
@@ -396,6 +402,17 @@ export default function Inspector() {
       <label className="chk">
         <input type="checkbox" checked={c.bg} onChange={(e) => useStore.getState().patchClip('text', c.id, { bg: e.target.checked })} /> Fundo
       </label>
+      <label className="chk">
+        <input type="checkbox" checked={!!c.glass} aria-label="Efeito Liquid Glass"
+          data-testid="text-glass"
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { glass: e.target.checked, bg: e.target.checked ? true : c.bg })} /> 🫧 Liquid Glass
+      </label>
+      {c.glass && (
+        <Row label={`Arredondamento: ${c.bgRadius ?? 14}px`}>
+          <input type="range" min={0} max={40} step={2} value={c.bgRadius ?? 14}
+            onChange={(e) => useStore.getState().patchClip('text', c.id, { bgRadius: +e.target.value }, false)} />
+        </Row>
+      )}
       {c.bg && (
         <div className="btnrow">
           <label className="field"><span>Cor do fundo</span>
@@ -409,10 +426,12 @@ export default function Inspector() {
       )}
       <h4>Animação</h4>
       <label className="field"><span>Entrada</span>
-        <select value={c.animIn || 'fade'} onChange={(e) => useStore.getState().patchClip('text', c.id, { animIn: e.target.value } as any)}>
+        <select value={c.animIn || 'fade'} onChange={(e) => useStore.getState().patchClip('text', c.id, { animIn: e.target.value } as any)} data-testid="text-anim-in" aria-label="Animação de entrada do texto">
           <option value="fade">Fade</option>
           <option value="slide">Deslizar de baixo</option>
           <option value="pop">Pop (saltar)</option>
+          <option value="typewriter">Máquina de escrever</option>
+          <option value="none">Nenhuma</option>
         </select>
       </label>
       <label className="field"><span>Saída</span>

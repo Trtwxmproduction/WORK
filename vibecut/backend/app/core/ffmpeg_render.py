@@ -399,7 +399,12 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
             if tc.get("bg"):
                 bg = hex_color(tc.get("bgColor", "#000000"))
                 alpha = float(tc.get("bgAlpha", 0.5))
-                style += f":box=1:boxcolor={bg}@{alpha:.2f}:boxborderw={max(8, size // 4)}"
+                bw = max(8, size // 4)
+                if tc.get("glass"):
+                    # Liquid Glass: caixa translúcida mais larga (aproximação;
+                    # cantos arredondados e brilho completos só na preview)
+                    bw = max(12, int(size * 0.42))
+                style += f":box=1:boxcolor={bg}@{alpha:.2f}:boxborderw={bw}"
             x = f"(w-text_w)*{float(tc.get('x', 0.5)):.3f}"
             y_base = f"(h-text_h)*{float(tc.get('y', 0.8)):.3f}"
             en = (f"between(t,{float(tc['start']):.2f},"
@@ -415,11 +420,27 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
                         f":x={x}:y={y}:enable='{en}'{lbl}")
                     cur = lbl
             else:
-                lbl = f"[tx{j}]"
-                fc_parts.append(
-                    f"{cur}drawtext=text='{esc_drawtext(raw_lines[0])}':{style}"
-                    f":x={x}:y={y_base}:enable='{en}'{lbl}")
-                cur = lbl
+                if tc.get("animIn") == "typewriter":
+                    # máquina de escrever: prefixos progressivos (máx. 30 filtros)
+                    txt = raw_lines[0]
+                    nch = max(1, len(txt))
+                    n_chunks = min(nch, 30)
+                    step = max(0.03, min(0.15, float(tc["dur"]) / nch))
+                    for k in range(n_chunks):
+                        n_show = max(1, int(round((k + 1) * nch / n_chunks)))
+                        t0 = float(tc["start"]) + k * step
+                        en_k = f"between(t,{t0:.2f},{float(tc['start']) + float(tc['dur']):.2f})"
+                        lbl = f"[tx{j}w{k}]"
+                        fc_parts.append(
+                            f"{cur}drawtext=text='{esc_drawtext(txt[:n_show])}':{style}"
+                            f":x={x}:y={y_base}:enable='{en_k}'{lbl}")
+                        cur = lbl
+                else:
+                    lbl = f"[tx{j}]"
+                    fc_parts.append(
+                        f"{cur}drawtext=text='{esc_drawtext(raw_lines[0])}':{style}"
+                        f":x={x}:y={y_base}:enable='{en}'{lbl}")
+                    cur = lbl
 
         fc_parts.append(f"{cur}format=yuv420p[vout]")
         vmap = "[vout]"

@@ -277,3 +277,18 @@ body {
   padding: 8px 12px; margin: 8px 0; font-size: 12px;
 }
 .export-verify p { margin: 3px 0; }
+
+/* ---- info do clip selecionado (estilo Final Cut) ---- */
+.tl-info {
+  margin-left: auto; font-size: 11px; color: var(--muted);
+  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line);
+  border-radius: 8px; padding: 3px 10px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; max-width: 46%;
+}
+.tl-info b { color: var(--accent); margin-right: 6px; }
+
+/* ---- cabeças de trilha com papéis coloridos (FCP roles) ---- */
+.thead .tk { border-radius: 4px; padding: 0 5px; font-weight: 700; }
+.thead.role-video .tk { background: rgba(0, 122, 255, 0.22); color: #6db3ff; }
+.thead.role-audio .tk { background: rgba(48, 209, 88, 0.2); color: #6fe08a; }
+.thead.role-text .tk { background: rgba(191, 90, 242, 0.22); color: #cf9bff; }

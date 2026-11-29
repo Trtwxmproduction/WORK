@@ -74,6 +74,36 @@ def get_capabilities():
     return agent.capabilities()
 
 
+@router.get("/presets")
+def presets():
+    """Catálogo de estilos: legendas (Apple/Liquid Glass incl.), títulos animados e fontes."""
+    return {"subtitles": {k: {kk: vv for kk, vv in v.items() if kk != "name"}
+                          for k, v in agent.SUB_PRESETS.items()},
+            "titles": {k: {kk: vv for kk, vv in v.items() if kk != "name"}
+                       for k, v in agent.TITLE_PRESETS.items()},
+            "subtitleNames": {k: v["name"] for k, v in agent.SUB_PRESETS.items()},
+            "titleNames": {k: v["name"] for k, v in agent.TITLE_PRESETS.items()},
+            "appleFonts": agent.FONTS_APPLE,
+            "textAnims": sorted(agent.T_ANIMS)}
+
+
+class TitleIn(BaseModel):
+    text: str
+    preset: str = "apple-title"
+    start: float | None = None
+    dur: float = 4.0
+    style: dict | None = None
+
+
+@router.post("/titles")
+def titles(body: TitleIn):
+    """Título animado (presets Apple / Liquid Glass / Lower Third / Capa)."""
+    note = _agent_op(lambda: agent.commit(
+        lambda p: agent.op_title(p, body.text, body.preset, body.start,
+                                 body.dur, body.style)))
+    return {**_state(), "note": note}
+
+
 @router.get("/media")
 def media_list():
     """Média do projeto ativo (isolada por projeto) com estado de ficheiro."""

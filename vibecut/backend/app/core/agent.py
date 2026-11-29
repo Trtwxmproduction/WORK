@@ -38,9 +38,12 @@ V_PATCH = {"speed", "volume", "muted", "fadeIn", "fadeOut", "fit",
 A_PATCH = {"start", "dur", "srcIn", "speed", "volume", "fadeIn", "fadeOut"}
 T_PATCH = {"text", "start", "dur", "x", "y", "size", "color", "bg",
            "bgColor", "bgAlpha", "bold", "italic", "font",
-           "fadeIn", "fadeOut", "animIn", "animOut"}
+           "fadeIn", "fadeOut", "animIn", "animOut",
+           "glass", "bgRadius", "borderColor", "borderAlpha"}
 ANIMS = {"none", "fade", "zoom", "slide-left", "slide-right", "slide-up", "slide-down"}
-T_ANIMS = {"none", "fade", "slide", "pop"}
+T_ANIMS = {"none", "fade", "slide", "pop", "typewriter"}
+
+FONTS_APPLE = ["SF Pro Display", "SF Pro Rounded", "SF Pro Text", "New York"]
 
 
 def safe_name(name: str) -> str:
@@ -269,7 +272,11 @@ def structured_state(proj: dict, registry: dict, exports: list | None = None) ->
         "style": {"size": c.get("size", 56), "color": c.get("color", "#ffffff"),
                   "bg": bool(c.get("bg")), "bgColor": c.get("bgColor", "#000000"),
                   "bgAlpha": c.get("bgAlpha", 0.45), "bold": bool(c.get("bold")),
-                  "italic": bool(c.get("italic")), "font": c.get("font", "Montserrat")},
+                  "italic": bool(c.get("italic")), "font": c.get("font", "Montserrat"),
+                  "glass": bool(c.get("glass", False)),
+                  "bgRadius": c.get("bgRadius", 12),
+                  "borderColor": c.get("borderColor", "#ffffff"),
+                  "borderAlpha": c.get("borderAlpha", 0.3)},
         "fades": {"fadeIn": c.get("fadeIn", 0), "fadeOut": c.get("fadeOut", 0)},
         "animIn": c.get("animIn", "fade"), "animOut": c.get("animOut", "fade"),
     } for c in tl["text"]]
@@ -377,6 +384,10 @@ def op_add_clip(proj: dict, registry: dict, spec: dict) -> str:
              "size": _num(spec.get("size", 56), 8, 400), "color": spec.get("color", "#ffffff"),
              "bg": bool(spec.get("bg", False)), "bgColor": spec.get("bgColor", "#000000"),
              "bgAlpha": _num(spec.get("bgAlpha", 0.45), 0, 1),
+             "glass": bool(spec.get("glass", False)),
+             "bgRadius": _num(spec.get("bgRadius", 12), 0, 60),
+             "borderColor": spec.get("borderColor", "#ffffff"),
+             "borderAlpha": _num(spec.get("borderAlpha", 0.3), 0, 1),
              "bold": bool(spec.get("bold", True)), "italic": bool(spec.get("italic", False)),
              "font": spec.get("font", "Montserrat"),
              "fadeIn": _num(spec.get("fadeIn", 0.3), 0), "fadeOut": _num(spec.get("fadeOut", 0.3), 0),
@@ -668,6 +679,41 @@ SUB_PRESETS = {
                "bgColor": "#0b0b0b", "bgAlpha": 0.75, "y": 0.82, "font": "Poppins ExtraBold"},
     "cinema": {"name": "Cinema", "size": 44, "color": "#f5efe0", "bg": False,
                "bgColor": "#0b0b0b", "bgAlpha": 0, "y": 0.88, "font": "Bebas Neue"},
+    # ---- tipografia Apple + Liquid Glass ----
+    "apple": {"name": "Apple SF", "size": 44, "color": "#ffffff", "bg": True,
+              "glass": True, "bgColor": "#1c1c1e", "bgAlpha": 0.38, "bgRadius": 12,
+              "borderColor": "#ffffff", "borderAlpha": 0.30,
+              "y": 0.86, "font": "SF Pro Display", "bold": False},
+    "liquid-glass": {"name": "Liquid Glass", "size": 46, "color": "#ffffff", "bg": True,
+                     "glass": True, "bgColor": "#1c1c1e", "bgAlpha": 0.28, "bgRadius": 16,
+                     "borderColor": "#ffffff", "borderAlpha": 0.45,
+                     "y": 0.85, "font": "SF Pro Display", "bold": False},
+    "apple-rounded": {"name": "Apple Rounded", "size": 46, "color": "#f5f5f7", "bg": True,
+                      "glass": True, "bgColor": "#1c1c1e", "bgAlpha": 0.42, "bgRadius": 18,
+                      "borderColor": "#ffffff", "borderAlpha": 0.25,
+                      "y": 0.86, "font": "SF Pro Rounded", "bold": True},
+    "apple-serif": {"name": "Apple New York", "size": 44, "color": "#f5efe0", "bg": False,
+                    "y": 0.87, "font": "New York", "bold": False, "italic": False},
+}
+
+# Títulos animados (estilo Apple/Final Cut)
+TITLE_PRESETS = {
+    "apple-title": {"name": "Título Apple", "size": 84, "color": "#ffffff", "bg": False,
+                    "bold": True, "font": "SF Pro Display", "y": 0.42,
+                    "animIn": "pop", "animOut": "fade", "fadeIn": 0.5, "fadeOut": 0.5},
+    "liquid-glass": {"name": "Liquid Glass", "size": 72, "color": "#ffffff", "bg": True,
+                     "glass": True, "bgColor": "#1c1c1e", "bgAlpha": 0.30, "bgRadius": 20,
+                     "borderColor": "#ffffff", "borderAlpha": 0.45, "bold": True,
+                     "font": "SF Pro Display", "y": 0.45,
+                     "animIn": "pop", "animOut": "fade", "fadeIn": 0.4, "fadeOut": 0.4},
+    "lower-third": {"name": "Lower Third", "size": 44, "color": "#f5f5f7", "bg": True,
+                    "glass": True, "bgColor": "#1c1c1e", "bgAlpha": 0.40, "bgRadius": 12,
+                    "borderColor": "#ffffff", "borderAlpha": 0.30, "bold": False,
+                    "font": "SF Pro Display", "x": 0.5, "y": 0.84,
+                    "animIn": "slide", "animOut": "fade", "fadeIn": 0.35, "fadeOut": 0.35},
+    "capa": {"name": "Capa (serif)", "size": 96, "color": "#ffffff", "bg": False,
+             "bold": True, "font": "New York", "y": 0.5,
+             "animIn": "fade", "animOut": "fade", "fadeIn": 0.8, "fadeOut": 0.8},
 }
 
 
@@ -698,7 +744,12 @@ def op_subtitles(proj: dict, segments: list, style: dict | None = None) -> str:
             "x": 0.5, "y": _num(st.get("y", 0.85), 0, 1),
             "size": _num(st.get("size", 46), 8, 400), "color": st.get("color", "#ffffff"),
             "bg": bool(st.get("bg", True)), "bgColor": st.get("bgColor", "#0b0b0b"),
-            "bgAlpha": _num(st.get("bgAlpha", 0.55), 0, 1), "bold": True, "italic": False,
+            "bgAlpha": _num(st.get("bgAlpha", 0.55), 0, 1),
+            "glass": bool(st.get("glass", False)),
+            "bgRadius": _num(st.get("bgRadius", 12), 0, 60),
+            "borderColor": st.get("borderColor", "#ffffff"),
+            "borderAlpha": _num(st.get("borderAlpha", 0.3), 0, 1),
+            "bold": bool(st.get("bold", True)), "italic": False,
             "font": st.get("font", "Montserrat"), "fadeIn": 0.15, "fadeOut": 0.15,
             "animIn": "fade", "animOut": "fade",
         })
@@ -706,6 +757,41 @@ def op_subtitles(proj: dict, segments: list, style: dict | None = None) -> str:
     if not added:
         raise ValueError("nenhum segmento com texto válido")
     return f"{added} legendas adicionadas (estilo {st.get('name', 'personalizado')})"
+
+
+def op_title(proj: dict, text: str, preset: str = "apple-title",
+             start: float | None = None, dur: float = 4.0, style: dict | None = None) -> str:
+    """Adiciona um título animado (preset Apple/Final Cut) à trilha de texto."""
+    if preset not in TITLE_PRESETS:
+        raise ValueError(f"preset de título desconhecido '{preset}' — "
+                         f"válidos: {sorted(TITLE_PRESETS)}")
+    txt = str(text or "").strip()
+    if not txt:
+        raise ValueError("o título precisa de texto")
+    st = dict(TITLE_PRESETS[preset])
+    st.update(style or {})
+    stt = round(_num(start if start is not None else timeline_duration(proj["timeline"]), 0), 3)
+    c = {
+        "id": uuid.uuid4().hex[:10], "kind": "text", "text": txt,
+        "start": stt, "dur": round(_num(dur, 0.2, 3600), 3),
+        "x": _num(st.get("x", 0.5), 0, 1), "y": _num(st.get("y", 0.42), 0, 1),
+        "size": _num(st.get("size", 84), 8, 400), "color": st.get("color", "#ffffff"),
+        "bg": bool(st.get("bg", False)), "bgColor": st.get("bgColor", "#1c1c1e"),
+        "bgAlpha": _num(st.get("bgAlpha", 0.35), 0, 1),
+        "glass": bool(st.get("glass", False)),
+        "bgRadius": _num(st.get("bgRadius", 16), 0, 60),
+        "borderColor": st.get("borderColor", "#ffffff"),
+        "borderAlpha": _num(st.get("borderAlpha", 0.35), 0, 1),
+        "bold": bool(st.get("bold", True)), "italic": bool(st.get("italic", False)),
+        "font": st.get("font", "SF Pro Display"),
+        "fadeIn": _num(st.get("fadeIn", 0.4), 0), "fadeOut": _num(st.get("fadeOut", 0.4), 0),
+        "animIn": st.get("animIn", "pop"), "animOut": st.get("animOut", "fade"),
+    }
+    if c["animIn"] not in T_ANIMS or c["animOut"] not in T_ANIMS:
+        raise ValueError(f"animação de texto deve estar em {sorted(T_ANIMS)}")
+    proj["timeline"]["text"].append(c)
+    return f"título '{txt[:30]}' adicionado ({st.get('name', preset)}, " \
+           f"início {stt}s, {c['dur']}s, anim {c['animIn']})"
 
 
 BATCH_ACTIONS = {
@@ -720,6 +806,12 @@ BATCH_ACTIONS = {
     "settings": lambda p, reg, o: op_settings(p, {k: v for k, v in o.items() if k in ("aspect", "fps", "resolution")}),
     "duration": lambda p, reg, o: op_set_duration(p, reg, o.get("seconds", 0)),
     "subtitles": lambda p, reg, o: op_subtitles(p, o.get("segments") or [], o.get("style")),
+    "titles": lambda p, reg, o: op_title(p, o.get("text") or o.get("spec", {}).get("text", ""),
+                                        o.get("preset") or (o.get("spec") or {}).get("preset", "apple-title"),
+                                        o.get("start") if o.get("start") is not None
+                                        else (o.get("spec") or {}).get("start"),
+                                        o.get("dur") or (o.get("spec") or {}).get("dur", 4.0),
+                                        o.get("style") or (o.get("spec") or {}).get("style")),
 }
 
 
@@ -758,6 +850,8 @@ def capabilities() -> dict:
         "videoAnims": sorted(ANIMS),
         "textAnims": sorted(T_ANIMS),
         "subtitlePresets": {k: v["name"] for k, v in SUB_PRESETS.items()},
+        "titlePresets": {k: v["name"] for k, v in TITLE_PRESETS.items()},
+        "appleFonts": FONTS_APPLE,
         "filters": ["curve", "brightness", "contrast", "saturation", "hue", "sepia",
                     "shadows", "mids", "highlights", "temperature", "tint",
                     "autoWB", "vDenoise"],

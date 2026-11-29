@@ -346,7 +346,13 @@ export default function Preview() {
       if (c.animIn === 'slide' && c.fadeIn > 0) dy = (1 - Math.min(1, localT / c.fadeIn)) * H * 0.08
       if (c.animIn === 'pop' && c.fadeIn > 0) pop = 0.6 + 0.4 * Math.min(1, localT / c.fadeIn)
       if (c.animOut === 'slide' && c.fadeOut > 0) dy = -(1 - Math.min(1, (c.dur - localT) / c.fadeOut)) * H * 0.08
-      drawText(ctx, c, W, H, alpha, dy, pop)
+      let cc = c
+      if (c.animIn === 'typewriter' && c.fadeIn > 0) {
+        const p = Math.min(1, localT / Math.max(0.3, c.fadeIn))
+        const n = Math.ceil(p * c.text.length)
+        cc = { ...c, text: c.text.slice(0, n) }
+      }
+      drawText(ctx, cc, W, H, alpha, dy, pop)
     }
   }
 
@@ -538,10 +544,30 @@ export function drawText(
     const y = cy - total / 2 + lh * (i + 0.5)
     if (c.bg) {
       const w = ctx.measureText(line).width
-      const pad = size * 0.45
-      ctx.fillStyle = hexA(c.bgColor, c.bgAlpha)
-      roundRect(ctx, cx - w / 2 - pad, y - size * 0.75, w + pad * 2, size * 1.5, size * 0.25)
-      ctx.fill()
+      const pad = c.glass ? size * 0.55 : size * 0.45
+      const bx = cx - w / 2 - pad
+      const by = y - size * 0.75
+      const bw = w + pad * 2
+      const bh = size * 1.5
+      const rad = c.glass ? ((c.bgRadius ?? 14) * (H / 720)) : size * 0.25
+      if (c.glass) {
+        // Liquid Glass: vidro fosco translúcido com brilho e contorno
+        const grad = ctx.createLinearGradient(bx, by, bx, by + bh)
+        grad.addColorStop(0, `rgba(255,255,255,${0.16 * (0.5 + c.bgAlpha)})`)
+        grad.addColorStop(0.5, hexA(c.bgColor, c.bgAlpha))
+        grad.addColorStop(1, hexA(c.bgColor, Math.max(0.12, c.bgAlpha - 0.08)))
+        roundRect(ctx, bx, by, bw, bh, rad)
+        ctx.fillStyle = grad
+        ctx.fill()
+        roundRect(ctx, bx + 1, by + 1, bw - 2, bh - 2, rad)
+        ctx.strokeStyle = hexA(c.borderColor || '#ffffff', c.borderAlpha ?? 0.35)
+        ctx.lineWidth = Math.max(1, size * 0.035)
+        ctx.stroke()
+      } else {
+        ctx.fillStyle = hexA(c.bgColor, c.bgAlpha)
+        roundRect(ctx, bx, by, bw, bh, rad)
+        ctx.fill()
+      }
     }
     ctx.shadowColor = 'rgba(0,0,0,0.55)'
     ctx.shadowBlur = size * 0.12

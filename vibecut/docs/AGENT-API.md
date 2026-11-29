@@ -185,6 +185,8 @@ ilegível). O mesmo endpoint do editor (`/api/render/{id}`) também verifica.
 |---|---|---|
 | POST | `/ops` | Lote de operações NUMA transação do histórico (atómico) |
 | POST | `/subtitles` | Legendas a partir de segmentos (`{segments, preset?, style?}`) |
+| POST | `/titles` | Título animado (`{text, preset?, start?, dur?, style?}`) |
+| GET | `/presets` | Catálogo de estilos: legendas, títulos animados, fontes Apple, animações |
 | POST | `/command` | Comando em linguagem natural (`{text, useLLM?}`) sobre o projeto ativo |
 | GET | `/exports` | Lista das exportações desta sessão do servidor |
 
@@ -216,9 +218,25 @@ todo e a `revision` avança exatamente 1. Resposta: `{**estado, "notes": [...]}`
  "style": {"color": "#ff0000"}}
 ```
 
-`preset`: `bonito` | `tiktok` | `cinema` (opcional); campos de `style`
-sobrepõem o preset. Cria clips de texto na trilha `text` (visíveis em
-`GET /state`); presets listados em `GET /capabilities` → `subtitlePresets`.
+`preset` (ver `GET /presets`): `bonito` | `tiktok` | `cinema` |
+**`apple`** (SF Pro) | **`liquid-glass`** (vidro fosco Apple) |
+`apple-rounded` | `apple-serif` (New York); campos de `style` sobrepõem o
+preset. Cria clips de texto na trilha `text` (visíveis em `GET /state`);
+estilos com `glass: true`, `bgRadius`, `borderColor`, `borderAlpha` para o
+efeito **Liquid Glass**. Animações de texto: `fade`, `slide`, `pop`,
+**`typewriter`** (máquina de escrever, estilo CapCut).
+
+### POST /titles — títulos animados
+
+```json
+{"text": "VibeCut", "preset": "apple-title", "start": 0.0, "dur": 3.0,
+ "style": {"size": 96}}
+```
+
+Presets: `apple-title` (SF Pro, pop), `liquid-glass` (vidro fosco), `lower-third`
+(barra inferior em vidro), `capa` (serif New York). Sem `start`, entra no fim
+da timeline. Aplicado com undo (uma transação). Também disponível em lote:
+`{"action": "titles", "text": "...", "preset": "..."}` em `POST /ops`.
 
 ### POST /command — comando em linguagem natural
 

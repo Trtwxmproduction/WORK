@@ -341,3 +341,68 @@ def test_preview_marca_midia_em_falta(proj, registry):
     p = agent.preview_state(proj, reg2)
     assert p["clips"][0]["mediaReady"] is False
     assert "em falta" in p["clips"][0]["error"]
+
+
+# ---------------------------------------------------------------------------
+# Tipografia Apple / Liquid Glass, títulos animados e typewriter
+# ---------------------------------------------------------------------------
+
+
+def test_presets_apple_e_liquid_glass():
+    for k in ("apple", "liquid-glass", "apple-rounded", "apple-serif"):
+        assert k in agent.SUB_PRESETS
+    assert agent.SUB_PRESETS["liquid-glass"]["glass"] is True
+    assert agent.SUB_PRESETS["apple"]["font"] == "SF Pro Display"
+    assert "SF Pro Rounded" in agent.FONTS_APPLE
+    assert set(agent.TITLE_PRESETS) >= {"apple-title", "liquid-glass", "lower-third", "capa"}
+
+
+def test_op_title_adiciona_clip_animado(proj):
+    note = agent.op_title(proj, "VibeCut", preset="apple-title", start=1.0, dur=3.0)
+    c = proj["timeline"]["text"][-1]
+    assert "título" in note
+    assert c["text"] == "VibeCut" and c["start"] == 1.0 and c["dur"] == 3.0
+    assert c["font"] == "SF Pro Display" and c["animIn"] == "pop"
+
+
+def test_op_title_liquid_glass_tem_vidro(proj):
+    agent.op_title(proj, "Glass", preset="liquid-glass")
+    c = proj["timeline"]["text"][-1]
+    assert c["glass"] is True and c["bg"] is True and c["bgRadius"] >= 12
+
+
+def test_op_title_validacoes(proj):
+    with pytest.raises(ValueError):
+        agent.op_title(proj, "x", preset="nao-existe")
+    with pytest.raises(ValueError):
+        agent.op_title(proj, "   ")
+
+
+def test_op_title_sem_start_comeca_no_fim_da_timeline(proj, registry):
+    _add_video(proj, registry, dur=6.0)
+    agent.op_title(proj, "fim")
+    assert proj["timeline"]["text"][-1]["start"] == pytest.approx(6.0)
+
+
+def test_typewriter_animacao_aceita(proj):
+    c = _add_text(proj, animIn="typewriter", fadeIn=1.0)
+    assert c["animIn"] == "typewriter"
+
+
+def test_batch_com_titles(proj, registry):
+    notes = agent.op_batch(proj, registry, [
+        {"action": "titles", "text": "Abertura", "preset": "apple-title", "dur": 2.5},
+        {"action": "subtitles", "segments": [{"start": 0, "end": 1, "text": "oi"}],
+         "preset": "liquid-glass"},
+    ])
+    assert len(notes) == 2
+    assert proj["timeline"]["text"][-1]["text"] == "oi"
+    assert proj["timeline"]["text"][0]["glass"] is False  # título apple-title
+
+
+def test_state_estruturado_inclui_glass(proj, registry):
+    _add_video(proj, registry, dur=4.0)
+    agent.op_title(proj, "T", preset="liquid-glass")
+    st = agent.structured_state(proj, registry)
+    style = st["tracks"][2]["clips"][0]["style"]
+    assert style["glass"] is True and style["bgRadius"] >= 12
