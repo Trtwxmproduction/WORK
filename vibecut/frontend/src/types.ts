@@ -31,6 +31,12 @@ export type VClip = {
   fadeOut: number
   fit: 'cover' | 'contain'
   transition: Transition
+  /** filtros de cor (presets + manuais) — mesma convenção do eq do FFmpeg */
+  filters?: Record<string, number>
+  /** animações motion-graphics de entrada/saída */
+  animIn?: string
+  animOut?: string
+  animDur?: number
 }
 
 export type AClip = {

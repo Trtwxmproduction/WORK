@@ -23,15 +23,17 @@ app.include_router(projects.router, prefix="/api/projects", tags=["projects"])
 app.include_router(render.router, prefix="/api/render", tags=["render"])
 app.include_router(ai.router, prefix="/api/ai", tags=["ai"])
 
-# ficheiros de mídia (com suporte a Range para o seek do <video>)
-app.mount("/media/files", StaticFiles(directory=str(MEDIA_DIR)), name="media-files")
-
-# frontend compilado (frontend/dist) — se existir, servimos tudo num só porto
-dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-if dist.exists():
-    app.mount("/", StaticFiles(directory=str(dist), html=True), name="ui")
-
 
 @app.get("/api/health")
 def health():
     return {"ok": True, "app": "VibeCut"}
+
+
+# ficheiros de mídia (com suporte a Range para o seek do <video>)
+app.mount("/media/files", StaticFiles(directory=str(MEDIA_DIR)), name="media-files")
+
+# frontend compilado (frontend/dist) — se existir, servimos tudo num só porto
+# NOTA: tem de ficar DEPOIS das rotas /api/* (o mount "/" intercepta tudo)
+dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if dist.exists():
+    app.mount("/", StaticFiles(directory=str(dist), html=True), name="ui")

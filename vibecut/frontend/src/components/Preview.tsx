@@ -5,8 +5,8 @@ import { ASPECT_SIZES, timelineDuration, videoLayout, transDur, VClip, TClip, AC
 /** Presets de filtro — partilhados entre preview e exportação (ver backend eq). */
 export const FILTER_PRESETS: Record<string, { label: string; p: Record<string, number> }> = {
   nenhum: { label: 'Original', p: {} },
-  cinema: { label: '🎬 Cinema', p: { brightness: 0.02, contrast: 1.14, saturation: 0.92, hue: 0, gamma: 1.02 } },
-  teal: { label: '🎬 Teal & Orange', p: { brightness: 0.02, contrast: 1.12, saturation: 1.08, hue: 8, gamma: 1.05 } },
+  cinema: { label: '🎬 Cinema', p: { brightness: 0.02, contrast: 1.14, saturation: 0.92, hue: 0 } },
+  teal: { label: '🎬 Teal & Orange', p: { brightness: 0.02, contrast: 1.12, saturation: 1.08, hue: 8 } },
   vintage: { label: '🎞 Vintage', p: { brightness: 0.05, contrast: 0.92, saturation: 0.75, hue: -6, sepia: 0.25 } },
   pb: { label: '⬛ Preto & Branco', p: { saturation: 0, contrast: 1.1 } },
   vivid: { label: '✨ Vívido', p: { contrast: 1.2, saturation: 1.35 } },
@@ -185,7 +185,8 @@ export default function Preview() {
         continue
       }
       el.playbackRate = c.speed
-      el.muted = true
+      el.muted = !!c.muted
+      el.volume = Math.min(1, Math.max(0, c.volume))
       const drift = Math.abs(el.currentTime - local)
       if (isPlaying) {
         if (drift > 0.35) el.currentTime = local

@@ -35,6 +35,33 @@ python run.py
 4. A interface adapta-se ao ecrã: pré-visualização em cima, linha do tempo em baixo,
    botões de toque grandes.
 
+## 🧪 Testes (Fase 1)
+
+O motor de render tem testes automatizados (pytest):
+
+```bash
+cd backend
+pip install -r requirements.txt pytest httpx
+python -m pytest tests -v
+```
+
+15 testes cobrem: atempo, escape de drawtext, layout da linha do tempo
+(inícios com transições), timeline do frontend sem `start` (bug corrigido),
+vídeo sem faixa de áudio (bug corrigido), `/api/health` (bug corrigido),
+texto multilinha e upload real com ffprobe.
+
+## ✅ Correções da Fase 1 (auditoria + estabilização)
+
+1. **Exportação pela interface falhava com 2+ clipes** — o backend dependia de
+   um `start` que o frontend nunca enviava (`KeyError`). Agora o backend calcula
+   sempre os inícios pela ordem dos clipes (`video_layout_starts`, igual à preview).
+2. **Vídeo sem faixa de áudio quebrava o render** — o `hasAudio` real do ffprobe
+   é agora respeitado (não gera `[N:a]` inexistente).
+3. **`/api/health` dava 404** — rota movida para antes do mount `/`.
+4. **Preview ≠ Export** — `gamma` dos presets Cinema/Teal (ignorado nos dois lados) removido.
+5. **Preview sem som** — os vídeos tocam no preview com o volume/mute do clipe.
+6. Tipos `VClip` completos (`filters`, `animIn`, `animOut`, `animDur`).
+
 ## ✨ O que já funciona (MVP + extras)
 
 | Área | Funcionalidades |

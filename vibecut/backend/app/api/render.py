@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from ..core.ffmpeg_render import JOBS, start_job, _timeline_total
+from ..core.ffmpeg_render import JOBS, start_job, _timeline_total, video_layout_starts
 from .media import resolve_asset
 
 router = APIRouter()
@@ -21,9 +21,15 @@ def begin_render(body: RenderIn):
     tl = body.timeline
     # resolver srcPath a partir dos assets registados (originais nunca alterados)
     for c in tl.get("video", []) + tl.get("audio", []):
-        _, path = resolve_asset(c["assetId"])
+        a, path = resolve_asset(c["assetId"])
         c["srcPath"] = str(path)
-        c.setdefault("hasAudio", True)
+        # verdade do registry (ffprobe): se o vídeo não tem faixa de áudio, não
+        # geramos [N:a] — evita "Stream specifier ':a' matches no streams"
+        c["hasAudio"] = bool(a.get("hasAudio", True))
+    # o backend calcula sempre os inícios (fonte única de verdade, igual à preview)
+    v = tl.get("video", []) or []
+    for c, st in zip(v, video_layout_starts(v)):
+        c["start"] = st
     if not any([tl.get("video"), tl.get("audio"), tl.get("text")]):
         raise HTTPException(400, "linha do tempo vazia")
     if not tl.get("video"):

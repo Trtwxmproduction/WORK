@@ -143,6 +143,7 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
     v_clips = tl.get("video", []) or []
     a_clips = tl.get("audio", []) or []
     t_clips = tl.get("text", []) or []
+    starts = video_layout_starts(v_clips)
 
     cmd = [FFMPEG, "-y", "-v", "warning", "-progress", "pipe:1", "-nostats"]
 
@@ -226,10 +227,10 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
         fc_parts.append(fc + lbl)
         v_norm_labels.append(lbl)
 
-        # áudio embutido do clip de vídeo
+        # áudio embutido do clip de vídeo (só se o original tiver faixa de áudio)
         if not c.get("muted") and c.get("hasAudio", True):
             a_chain = _audio_chain(c, idx)
-            ms = int(max(0, float(c["start"])) * 1000)
+            ms = int(max(0.0, starts[i]) * 1000)
             lbla = f"[ca{len(alabels)}]"
             fc_parts.append(f"{a_chain},adelay={ms}:all=1{lbla}")
             alabels.append(lbla)
@@ -247,7 +248,6 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
     # ---------- xfade/concat entre clips de vídeo ----------
     if v_clips:
         cur = v_norm_labels[0]
-        offset_acc = float(v_clips[0]["dur"])
         for i in range(1, len(v_norm_labels)):
             tr = v_clips[i - 1].get("transition") or {}
             ttype = str(tr.get("type", "none"))
@@ -257,15 +257,15 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
             td = min(td, float(v_clips[i - 1]["dur"]) / 2, float(v_clips[i]["dur"]) / 2)
             if td > 0.01:
                 lbl = f"[xv{i}]"
+                # o offset do xfade é o início efetivo do clip i (igual à preview)
                 fc_parts.append(
                     f"{cur}{v_norm_labels[i]}xfade=transition={ttype}:"
-                    f"duration={td:.2f}:offset={max(0.0, offset_acc - td):.3f}{lbl}")
+                    f"duration={td:.2f}:offset={max(0.0, starts[i]):.3f}{lbl}")
                 cur = lbl
             else:
                 lbl = f"[xc{i}]"
                 fc_parts.append(f"{cur}{v_norm_labels[i]}concat=n=2:v=1:a=0{lbl}")
                 cur = lbl
-            offset_acc += float(v_clips[i]["dur"]) - (td if td > 0.01 else 0)
 
         # ---------- textos ----------
         for j, tc in enumerate(t_clips):
@@ -330,11 +330,39 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
     return cmd
 
 
+def video_layout_starts(v_clips: list) -> list[float]:
+    """Inícios efetivos dos clips de vídeo na saída (fonte única de verdade).
+
+    Igual ao videoLayout() do frontend: a transição vive no clip ANTERIOR e
+    subtrai-se ao acumulado. O backend nunca deve confiar num 'start' enviado
+    pelo cliente — calcula sempre aqui.
+    """
+    starts: list[float] = []
+    acc = 0.0
+    for i, c in enumerate(v_clips):
+        starts.append(acc)
+        td = 0.0
+        tr = c.get("transition") or {}
+        ttype = str(tr.get("type", "none"))
+        if ttype == "cross":
+            ttype = "fade"  # compatibilidade
+        nx = v_clips[i + 1] if i + 1 < len(v_clips) else None
+        if nx and ttype in XFADES:
+            td = min(float(tr.get("dur", 0) or 0),
+                     float(c["dur"]) / 2, float(nx["dur"]) / 2)
+        acc += float(c["dur"]) - td
+    return starts
+
+
 def _timeline_total(tl: dict) -> float:
-    ends = [float(c["start"]) + float(c["dur"]) for c in tl.get("video", [])]
-    ends += [float(c["start"]) + float(c["dur"]) for c in tl.get("audio", [])]
-    ends += [float(c["start"]) + float(c["dur"]) for c in tl.get("text", [])]
-    return max(ends + [1.0])
+    total = 0.0
+    v = tl.get("video", []) or []
+    if v:
+        starts = video_layout_starts(v)
+        total = starts[-1] + float(v[-1]["dur"])
+    for c in tl.get("audio", []) + tl.get("text", []):
+        total = max(total, float(c.get("start", 0)) + float(c["dur"]))
+    return max(total, 1.0)
 
 
 # ---------------------------------------------------------------------------
