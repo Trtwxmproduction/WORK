@@ -27,6 +27,7 @@ def begin_render(body: RenderIn):
         # geramos [N:a] — evita "Stream specifier ':a' matches no streams"
         c["hasAudio"] = bool(a.get("hasAudio", True))
         c["_type"] = a.get("type", "video")  # imagens entram com -loop 1 no motor
+        c["stabFile"] = a.get("stabFile", "")  # análise vidstab (se existir)
     # o backend calcula sempre os inícios (fonte única de verdade, igual à preview)
     v = tl.get("video", []) or []
     for c, st in zip(v, video_layout_starts(v)):

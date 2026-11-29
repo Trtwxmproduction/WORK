@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from ..core.paths import RENDER_DIR
+from ..core.stabilize import stab_filter
 
 FFMPEG = "ffmpeg"
 
@@ -239,6 +240,10 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
                    f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,")
         else:
             fc += f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+        if c.get("_type") != "image":
+            stab = stab_filter(c)  # estabilização vidstab (pass 2)
+            if stab:
+                fc += stab + ","  # fc termina sempre com vírgula neste ponto
         fc += "setsar=1,format=yuv420p"
         if c.get("reverse"):
             # reproduzir ao contrário (buffers frames em memória — ideal em clips curtos)

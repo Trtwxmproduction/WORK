@@ -96,4 +96,18 @@ export const api = {
     fd.append('file', file)
     return j<{ ok: boolean; name: string }>('/api/sfx/upload', { method: 'POST', body: fd })
   },
+
+  // ---- estabilização de vídeo (vidstab 2-passes) ----
+  stabAnalyze: (aid: string, strength: 'baixa' | 'media' | 'alta') =>
+    j<{ ok: boolean; enabled: boolean; strength?: string }>(`/api/media/${aid}/stab`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ strength }),
+    }),
+  stabOff: (aid: string) =>
+    j<{ ok: boolean; enabled: boolean }>(`/api/media/${aid}/stab`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ off: true }),
+    }),
 }

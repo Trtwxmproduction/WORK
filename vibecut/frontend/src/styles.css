@@ -214,6 +214,7 @@ body {
 }
 .ai-changes p { margin: 2px 0; }
 
+.stab-on { color: #3ddc84; font-size: 12px; margin: 4px 0; }
 .sfx-title { margin: 10px 0 6px; font-size: 13px; opacity: 0.9; }
 .sfx-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
 .sfx-item {

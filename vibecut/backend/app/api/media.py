@@ -4,8 +4,10 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from pydantic import BaseModel
 
 from ..core.paths import MEDIA_DIR, load_registry, save_registry
+from ..core.stabilize import analyze as stab_analyze, trf_path
 
 router = APIRouter()
 
@@ -105,6 +107,43 @@ def get_media(aid: str):
     if not a:
         raise HTTPException(404, "mídia não encontrada")
     return a
+
+
+class StabIn(BaseModel):
+    strength: str = "media"  # baixa | media | alta
+    off: bool = False
+
+
+@router.post("/{aid}/stab")
+def stabilize_media(aid: str, body: StabIn):
+    """Pass 1 do vidstab: analisa os tremores UMA vez por asset e guarda o .trf.
+    O render (pass 2) aplica vidstabtransform aos clips que tenham `stab`.
+    Com off=true remove a análise e desativa."""
+    reg = load_registry()
+    a = reg.get(aid)
+    if not a:
+        raise HTTPException(404, "mídia não encontrada")
+    if a.get("type") != "video":
+        raise HTTPException(400, "só vídeos podem ser estabilizados")
+    trf = trf_path(aid)
+    if body.off:
+        if trf.exists():
+            trf.unlink()
+        a.pop("stabFile", None)
+        a.pop("stab", None)
+        save_registry(reg)
+        return {"ok": True, "enabled": False}
+    if body.strength not in ("baixa", "media", "alta"):
+        raise HTTPException(400, "força deve ser baixa, media ou alta")
+    path = MEDIA_DIR / a["file"]
+    try:
+        stab_analyze(path, aid, body.strength)
+    except RuntimeError as e:
+        raise HTTPException(500, f"análise de estabilização falhou: {e}")
+    a["stabFile"] = trf.name
+    a["stab"] = body.strength
+    save_registry(reg)
+    return {"ok": True, "enabled": True, "strength": body.strength}
 
 
 @router.delete("/{aid}")

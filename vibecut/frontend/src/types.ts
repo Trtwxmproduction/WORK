@@ -51,6 +51,8 @@ export type VClip = {
   retouch?: { strength: number; x: number; y: number; r: number }
   /** reproduzir ao contrário (reverso) */
   reverse?: boolean
+  /** estabilização vidstab: força usada na análise (baixa|media|alta) */
+  stab?: 'baixa' | 'media' | 'alta' | null
 }
 
 export type AClip = {

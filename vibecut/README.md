@@ -89,6 +89,7 @@ texto multilinha e upload real com ffprobe.
 | **◀◀ Reverso** | Reproduzir qualquer clip **para a frente ou para trás** (export real com `reverse`/`areverse`) |
 | **💥 Efeitos sonoros** | Biblioteca de SFX (8 incluídos: whoosh, pop, click, riser, impact, sparkle, sweep, boom) com preview e “+ timeline”; adiciona os teus mp3/wav |
 | **🪄 Templates Inteligentes** | «Pequenos realizadores»: **🛍️ Product Cinema AI** (anúncio: gancho→produto→CTA + copy IA), **🏠 Property Film AI** (percurso com divisões + multi-formato), **🧳 StoryTrip AI** (cronologia por EXIF, história em 3 atos) — montam a timeline completa com um clique |
+| **🎥 Estabilização** | Remove tremores da câmara com **vidstab 2-passes** (FFmpeg): análise uma vez por asset, força **baixa/média/alta**, bordas escondidas com zoom automático + nitidez compensada |
 | **🖼 Fotos no export** | Imagens renderizadas com ken burns (zoom) no export real (`-loop 1`) — antes só na preview |
 
 ### Atalhos de teclado

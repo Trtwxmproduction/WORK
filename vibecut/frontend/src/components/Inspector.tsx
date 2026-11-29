@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { useStore } from '../store'
+import { api } from '../api'
 import { FILTER_PRESETS, filterString } from './Preview'
 import { TClip, VClip, AClip } from '../types'
 
@@ -67,6 +69,7 @@ export default function Inspector() {
   const sel = useStore((s) => s.sel)
   const tl = useStore((s) => s.tl)
   const assets = useStore((s) => s.assets)
+  const [stabBusy, setStabBusy] = useState(false)
 
   if (!sel) {
     return (
@@ -188,6 +191,45 @@ export default function Inspector() {
             ◀◀ Reverso (para trás)
           </button>
         </div>
+        <h4>🎥 Estabilização</h4>
+        {!!(c as any).stab && (
+          <div className="stab-on">✅ Ativa — força {(c as any).stab}</div>
+        )}
+        <div className="btnrow">
+          {(['baixa', 'media', 'alta'] as const).map((s) => (
+            <button key={s} className="btn tiny" disabled={stabBusy}
+              onClick={async () => {
+                setStabBusy(true)
+                try {
+                  await api.stabAnalyze((c as any).assetId, s)
+                  useStore.getState().patchClip('video', c.id, { stab: s } as any)
+                } catch (e) {
+                  alert('Análise de estabilização falhou: ' + (e as Error).message)
+                } finally {
+                  setStabBusy(false)
+                }
+              }}>
+              {s === 'baixa' ? 'Baixa' : s === 'media' ? 'Média' : 'Alta'}
+            </button>
+          ))}
+        </div>
+        <div className="btnrow">
+          <button className="btn tiny" disabled={stabBusy || !(c as any).stab}
+            onClick={async () => {
+              setStabBusy(true)
+              try {
+                await api.stabOff((c as any).assetId)
+                useStore.getState().patchClip('video', c.id, { stab: null } as any)
+              } finally {
+                setStabBusy(false)
+              }
+            }}>
+            Desativar
+          </button>
+        </div>
+        {stabBusy && <div className="hint">⏳ A analisar tremores (pode demorar)…</div>}
+        <div className="hint">Corrige tremores da câmara (vidstab 2-passes). O preview mostra o original — o export fica estabilizado.</div>
+
         <h4>🎨 Cor pro</h4>
         <label className="field"><span>Curva</span>
           <select value={filters.curve || ''}
