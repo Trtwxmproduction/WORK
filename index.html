@@ -462,7 +462,6 @@ function loop(rt){
  if(S.playing||loop._dirty){syncMedia(S.t,S.playing);loop._dirty=false}
  $('time').textContent=fmt(S.t)+' / '+fmt(timelineDuration());
  var ph=$('ph');if(ph)ph.style.left=(S.t*S.zoom)+'px';
- if(S.recording&&EXP.ctx)drawFrame(EXP.ctx,S.t,EXP.cv.width,EXP.cv.height);
  if(S.recording)exportProgress();
  requestAnimationFrame(loop);
 }
@@ -769,51 +768,94 @@ function openExport(){
  function dims(res){var s2=SIZES[S.aspect],k2=res/Math.max(s2[0],s2[1]);return Math.round(s2[0]*k2)+'×'+Math.round(s2[1]*k2)}
  modal('<h3>⬇ Exportar vídeo</h3>'+
   '<p class="hint">Gravação em tempo real no navegador (WebM/MP4 conforme o aparelho). Mantenha o separador visível durante a exportação.</p>'+
-  '<div class="f"><span>Resolução</span><select id="exres"><option value="720">720p — '+dims(720)+'</option><option value="1080" selected>1080p — '+dims(1080)+'</option></select></div>'+
-  '<div class="f"><span>FPS</span><select id="exfps"><option>24</option><option selected>30</option></select></div>'+
+  '<div class="f"><span>Resolução</span><select id="exres"><option value="720">720p — '+dims(720)+'</option><option value="1080" selected>1080p — '+dims(1080)+'</option><option value="2160">4K — '+dims(2160)+'</option></select></div>'+
+  '<div class="f"><span>FPS</span><select id="exfps"><option>24</option><option selected>30</option><option>60</option></select></div>'+
   '<button class="btn pri wide" id="exstart">🎬 Começar exportação</button>'+
   '<div class="prog" id="exprog" style="display:none"><div class="bar" style="width:0%"></div></div>'+
   '<div id="exout"></div>');
  $('exstart').onclick=startExport;
 }
+function pickMime(){
+ if(!window.MediaRecorder)return '';
+ var cands=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+ for(var i=0;i<cands.length;i++){try{if(MediaRecorder.isTypeSupported(cands[i]))return cands[i]}catch(e){}}
+ return '';
+}
 function startExport(){
  var res=+($('exres').value),fps=+($('exfps').value);
  var sz=SIZES[S.aspect],k=res/Math.max(sz[0],sz[1]);
- var eCv=document.createElement('canvas');eCv.width=Math.round(sz[0]*k/2)*2;eCv.height=Math.round(sz[1]*k/2)*2;
+ var eCv=document.createElement('canvas');
+ eCv.width=Math.round(sz[0]*k/2)*2;eCv.height=Math.round(sz[1]*k/2)*2;
  var eCtx=eCv.getContext('2d');
+ var mime=pickMime();
+ if(!window.MediaRecorder)return toast('Este navegador não suporta gravação — use Chrome ou Edge');
  var stream=eCv.captureStream(fps);
- var actx;
- try{actx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){actx=null}
+ var actx=window._vibecutAC||null;
+ try{if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();window._vibecutAC=actx}}catch(e){actx=null}
+ if(actx&&actx.state==='suspended'){try{actx.resume()}catch(e){}}
  if(actx){
   var dest=actx.createMediaStreamDestination();
   var hook=function(el,vol){try{
-   if(!el._sn){el._sn=actx.createMediaElementSource(el);el._g=actx.createGain();el._sn.connect(el._g);el._g.connect(dest);el._g.connect(actx.destination)}
+   if(!el._sn){el._sn=actx.createMediaElementSource(el);el._g=actx.createGain();el._sn.connect(el._g)}
+   el._g.disconnect();el._g.connect(dest);el._g.connect(actx.destination);
    el._g.gain.value=clamp(vol,0,1);
   }catch(e){}};
   var i,c,a,el;
   for(i=0;i<S.video.length;i++){c=S.video[i];a=assetById(c.aid);el=medFor(c);if(el&&a&&a.type==='video')hook(el,c.muted?0:c.volume)}
   for(i=0;i<S.audio.length;i++){c=S.audio[i];a=assetById(c.aid);el=medFor(c);if(el)hook(el,c.volume)}
-  dest.stream.getAudioTracks().forEach(function(tr){stream.addTrack(tr)});
-  if(actx.state==='suspended')actx.resume();
+  var trs=dest.stream.getAudioTracks();
+  for(i=0;i<trs.length;i++)stream.addTrack(trs[i]);
  }
- var mimes=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
- var mime='';for(var m=0;m<mimes.length;m++){if(window.MediaRecorder&&MediaRecorder.isTypeSupported(mimes[m])){mime=mimes[m];break}}
- if(!window.MediaRecorder)return toast('Este navegador não suporta gravação — use Chrome');
- var chunks=[],ext=mime.indexOf('mp4')>=0?'mp4':'webm';
- var rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:res>=1080?12e6:6e6}:undefined);
+ var rates={720:6e6,1080:16e6,2160:40e6};
+ var vbr=(rates[res]||12e6)*(fps>=60?1.5:1);
+ var recOpts={videoBitsPerSecond:vbr,audioBitsPerSecond:192000};
+ if(mime)recOpts.mimeType=mime;
+ var rec;
+ try{rec=new MediaRecorder(stream,recOpts)}
+ catch(e){try{rec=new MediaRecorder(stream)}catch(e2){return toast('Falha ao iniciar gravação: '+e2.message)}}
+ var ext=mime.indexOf('mp4')>=0?'mp4':'webm';
+ var chunks=[];
  rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
+ rec.onerror=function(ev){toast('Erro na gravação: '+((ev.error&&ev.error.name)||'desconhecido'))};
  rec.onstop=function(){
-  var blob=new Blob(chunks,{type:mime||'video/webm'});
+  try{document.removeEventListener('visibilitychange',EXP.visHandler)}catch(e){}
+  try{if(EXP.pacer)clearInterval(EXP.pacer)}catch(e){}
+  var blob=new Blob(chunks,{type:(mime||'video/webm').split(';')[0]});
+  S.recording=false;
+  var wasRes=res,wasFps=fps;
+  EXP={};
+  if(blob.size<1000){
+   $('exout').innerHTML='<div class="err">❌ A gravação ficou vazia (0 MB). Isto acontece quando o separador fica em segundo plano, o ecrã bloqueia ou o navegador bloqueia o codificador. Mantenha o separador visível e tente de novo.</div><button class="btn pri wide" onclick="startExport()">🔁 Tentar novamente</button>';
+   pauseAll();return;
+  }
   var url=URL.createObjectURL(blob);
-  $('exout').innerHTML='<p style="margin:10px 0 4px">✅ Exportação concluída ('+(blob.size/1048576).toFixed(1)+' MB)</p><a class="btn pri wide" download="vibecut.'+ext+'" href="'+url+'">⬇ Descarregar .'+ext+'</a><p class="hint" style="margin-top:8px">Dica: WebM funciona no WhatsApp/Instagram na maioria dos aparelhos; se precisar de MP4 4K use o VibeCut completo (vibecut.zip) com FFmpeg.</p>';
-  S.recording=false;EXP={};
+  var label=wasRes>=2160?'4K':wasRes+'p';
+  $('exout').innerHTML='<p style="margin:10px 0 4px">✅ Exportação concluída ('+(blob.size/1048576).toFixed(1)+' MB · '+label+' · '+wasFps+'fps)</p><a class="btn pri wide" download="vibecut-'+(wasRes>=2160?'4k':wasRes+'p')+'.'+ext+'" href="'+url+'">⬇ Descarregar .'+ext+'</a>';
  };
- rec.start(250);
- EXP={rec:rec,cv:eCv,ctx:eCtx,total:timelineDuration(),actx:actx};
+ EXP={rec:rec,cv:eCv,ctx:eCtx,total:timelineDuration(),actx:actx,res:res,fps:fps,paused:false};
  $('exstart').style.display='none';$('exprog').style.display='block';
  S.t=0;loop._dirty=true;
  syncMedia(0,true,true);
+ try{rec.start(500)}catch(e){EXP={};return toast('Falha ao iniciar gravação: '+e.message)}
  S.recording=true;S.playing=true;$('playbtn').textContent='⏸';
+ EXP.pacer=setInterval(function(){
+  if(!S.recording||!EXP.ctx||EXP.paused)return;
+  drawFrame(EXP.ctx,S.t,EXP.cv.width,EXP.cv.height);
+  exportProgress();
+ },Math.max(8,Math.round(1000/fps/2)));
+ EXP.visHandler=function(){
+  if(!S.recording)return;
+  if(document.hidden){
+   EXP.paused=true;pauseAll();
+   try{if(EXP.rec&&EXP.rec.state==='recording')EXP.rec.pause()}catch(e){}
+   try{if(EXP.actx&&EXP.actx.state==='running')EXP.actx.suspend()}catch(e){}
+  }else{
+   try{if(EXP.rec&&EXP.rec.state==='paused')EXP.rec.resume()}catch(e){}
+   try{if(EXP.actx)EXP.actx.resume()}catch(e){}
+   EXP.paused=false;S.playing=true;$('playbtn').textContent='⏸';syncMedia(S.t,true,true);
+  }
+ };
+ document.addEventListener('visibilitychange',EXP.visHandler);
  toast('Gravando… não mude de separador!');
 }
 function exportProgress(){
