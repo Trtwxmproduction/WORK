@@ -79,9 +79,15 @@ texto multilinha e upload real com ffprobe.
 | **✨ Retoque de pele** | Suavização real numa zona oval posicionável (X/Y/tamanho) com borda suave — `maskedmerge` no export e preview WYSIWYG; olhos, boca e cabelo fora do oval ficam nítidos |
 | **🅣 Texto/legendas** | Fontes (Montserrat incluída + do sistema), cores, fundo, estilos rápidos (Cinema, Pop, Barra, Elegante, Destaque), posição livre |
 | **Proporções** | 16:9 (YouTube), 9:16 (Reels/TikTok), 1:1, 4:5 (Instagram) |
-| **Exportar** | MP4 H.264 até **4K**, qualidade alta/média/leve, com **barra de progresso**, áudio normalizado a -14 LUFS |
+| **Exportar** | MP4 H.264 até **8K** (720p, 1080p HD, 1440p, 1800p, 4K, 8K), qualidade alta/média/leve, com **barra de progresso**, áudio normalizado a -14 LUFS |
 | **💾 Projetos** | Guardar/abrir em JSON, autosave contínuo, desfazer/refazer (Ctrl+Z / Ctrl+Y) |
 | **✨ Assistente IA** | Ligar ao **Claude, ChatGPT, Groq, OpenRouter, Gemini** para ideias, roteiros, legendas, traduções — e usar a resposta como texto no vídeo |
+| **🧠 Editor IA (Fase 5)** | Editar a timeline por **comandos em linguagem natural**: remover silêncios, legendas automáticas com estilo, traduzir legendas, transições, filtros, música, velocidade, cortar a N segundos, remover ruído — motor local offline + LLM opcional; nunca destrói o original (com undo) |
+| **🎤 Legendas automáticas** | Transcrição **whisper** (PT/NL/EN, word timestamps), estilos **Bonito / TikTok / Cinema**, fontes **Poppins ExtraBold** e **Bebas Neue** incluídas |
+| **🌐 Tradução** | Tradução offline das legendas com Argos Translate (rota automática via inglês para línguas sem par direto) |
+| **🎨 Cor pro** | Curvas (Curva S, Fade, Contraste, Sombras), sliders de sombras/meios/realces, temperatura, tinte, **balanço de brancos automático** (gray-world), remoção de ruído de vídeo e áudio |
+| **◀◀ Reverso** | Reproduzir qualquer clip **para a frente ou para trás** (export real com `reverse`/`areverse`) |
+| **💥 Efeitos sonoros** | Biblioteca de SFX (8 incluídos: whoosh, pop, click, riser, impact, sparkle, sweep, boom) com preview e “+ timeline”; adiciona os teus mp3/wav |
 
 ### Atalhos de teclado
 `Espaço` reproduzir/pausar · `S` dividir · `D` duplicar · `Del` apagar · `←/→` mover frame (`Shift` = 1s) · `Ctrl+Z/Y` desfazer/refazer

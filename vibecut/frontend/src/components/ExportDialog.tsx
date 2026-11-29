@@ -7,9 +7,11 @@ type Job = { id: string; status: string; progress: number; url?: string; error?:
 
 const RESOS = [
   { v: '720', label: '720p' },
-  { v: '1080', label: '1080p' },
+  { v: '1080', label: '1080p (HD)' },
   { v: '1440', label: '1440p' },
+  { v: '1800', label: '1800p' },
   { v: '2160', label: '4K' },
+  { v: '4320', label: '8K' },
 ]
 const QUAL = [
   { v: 'alta', label: 'Alta' },

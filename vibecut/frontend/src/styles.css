@@ -189,3 +189,38 @@ body {
   .version { display: none; }
   .modal { width: 100%; }
 }
+
+/* ---------------- Fase 5: IA, legendas bonitas, SFX, cor pro ---------------- */
+@font-face {
+  font-family: 'Bebas Neue';
+  src: url('/fonts/BebasNeue-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins ExtraBold';
+  src: url('/fonts/Poppins-ExtraBold.ttf') format('truetype');
+  font-display: swap;
+}
+
+.ai-changes {
+  background: rgba(124, 92, 255, 0.12);
+  border: 1px solid rgba(124, 92, 255, 0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ai-changes p { margin: 2px 0; }
+
+.sfx-title { margin: 10px 0 6px; font-size: 13px; opacity: 0.9; }
+.sfx-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.sfx-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 6px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.sfx-item:hover { background: rgba(255, 255, 255, 0.09); }
+.sfx-name { flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sfx-dur { font-size: 11px; opacity: 0.6; }

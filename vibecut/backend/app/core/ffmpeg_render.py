@@ -47,7 +47,7 @@ def _set(job_id, **kw):
 # Utilidades
 # ---------------------------------------------------------------------------
 def target_size(aspect: str, res: str) -> tuple[int, int]:
-    long_side = {"720": 720, "1080": 1080, "1440": 1440, "2160": 2160}[res]
+    long_side = {"720": 720, "1080": 1080, "1440": 1440, "2160": 2160, "1800": 1800, "4320": 4320}[res]
     if aspect == "16:9":
         return (round(long_side * 16 / 9 / 2) * 2, long_side)
     if aspect == "9:16":
@@ -86,6 +86,50 @@ def hex_color(c: str) -> str:
     if len(c) == 3:
         c = "".join(ch * 2 for ch in c)
     return "0x" + c
+
+
+# Curvas de cor: presets + sliders (sombras/meios/realces) → pontos do filtro
+# curves (spline natural, igual à preview JS).
+CURVE_PRESETS: dict[str, list[tuple[float, float]]] = {
+    "curvaS":   [(0.0, 0.0), (0.25, 0.18), (0.5, 0.5), (0.75, 0.82), (1.0, 1.0)],
+    "fade":     [(0.0, 0.08), (0.5, 0.52), (1.0, 0.92)],
+    "contraste": [(0.0, 0.0), (0.45, 0.38), (0.55, 0.62), (1.0, 1.0)],
+    "sombraLift": [(0.0, 0.07), (0.3, 0.32), (1.0, 1.0)],
+}
+
+
+def _curve_points(fl: dict) -> list[str]:
+    """Converte filters{curve,shadows,mids,highlights} nos pontos do `curves`.
+    Devolve [] quando não há curva a aplicar."""
+    pts: list[tuple[float, float]] | None = None
+    cp = fl.get("curve")
+    if cp and cp in CURVE_PRESETS:
+        pts = list(CURVE_PRESETS[cp])
+    manual: list[tuple[float, float]] = []
+    for key, xx, amp in (("shadows", 0.25, 0.12), ("mids", 0.5, 0.10),
+                         ("highlights", 0.75, 0.12)):
+        v = float(fl.get(key, 0) or 0)
+        if abs(v) > 0.5:  # slider -100..100
+            manual.append((xx, clampf(xx + v / 100.0 * amp, 0.0, 1.0)))
+    if manual:
+        base = pts or [(0.0, 0.0), (1.0, 1.0)]
+        merged = {x: y for x, y in base}
+        for x, y in manual:
+            merged[x] = y
+        pts = sorted(merged.items())
+    if not pts:
+        return []
+    # garantir monotonia em x (pontos distintos) e extremos fixos
+    out, last_x = [], -1e-9
+    for x, y in pts:
+        if x - last_x > 1e-3:
+            out.append(f"{x:g}/{y:g}")
+            last_x = x
+    if out[0].split("/")[0] != "0":
+        out.insert(0, "0/0")
+    if out[-1].split("/")[0] != "1":
+        out.append("1/1")
+    return out
 
 
 def resolve_font(tc: dict) -> str:
@@ -137,10 +181,15 @@ def _audio_chain(c: dict, idx: int) -> str:
     fc = (f"[{idx}:a]atrim=start={float(c.get('srcIn', 0)):.3f}:"
           f"end={float(c.get('srcIn', 0)) + src_len:.3f},"
           f"asetpts=PTS-STARTPTS")
+    if c.get("reverse"):
+        fc += ",areverse"
     at = atempo_chain(speed)
     if at:
         fc += "," + at
     fc += f",volume={float(c.get('volume', 1.0)):.3f}"
+    if c.get("denoise"):
+        # remoção de ruído de fundo (ar condicionado, vento, hiss) — FFT denoiser
+        fc += ",afftdn=nr=12:nf=-25"
     fi, fo = float(c.get("fadeIn", 0) or 0), float(c.get("fadeOut", 0) or 0)
     if fi > 0:
         fc += f",afade=t=in:st=0:d={fi:.2f}"
@@ -184,14 +233,37 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
         else:
             fc += f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
         fc += "setsar=1,format=yuv420p"
+        if c.get("reverse"):
+            # reproduzir ao contrário (buffers frames em memória — ideal em clips curtos)
+            fc += ",reverse"
         fi, fo = float(c.get("fadeIn", 0) or 0), float(c.get("fadeOut", 0) or 0)
         if fi > 0:
             fc += f",fade=t=in:st=0:d={fi:.2f}"
         if fo > 0:
             fc += f",fade=t=out:st={max(0, float(c['dur']) - fo):.2f}:d={fo:.2f}"
 
-        # ---- filtros de cor (presets + manuais, iguais à preview) ----
+        # ---- remoção de ruído de vídeo ----
+        vd = float((c.get("filters") or {}).get("vDenoise", 0) or 0)
+        if vd > 0.01:
+            vd = clampf(vd, 0, 1)
+            fc += f",hqdn3d={4 * vd:.2f}:{3 * vd:.2f}:{6 * vd:.2f}:{4.5 * vd:.2f}"
+
+        # ---- correção de cor: balanço de brancos + curvas + temperatura ----
         fl = c.get("filters") or {}
+        if fl.get("autoWB"):
+            fc += ",grayworld"
+        temp = float(fl.get("temperature", 0) or 0)   # -100..100 → 4500..8500 K
+        tint = float(fl.get("tint", 0) or 0)          # -100 (verde) .. 100 (magenta)
+        if abs(temp) > 1:
+            fc += f",colortemperature=temperature={6500 + temp * 20:.0f}"
+        if abs(tint) > 1:
+            g = -tint / 200.0
+            fc += f",colorbalance=gm={g:.3f}:gh={g:.3f}:gs={g:.3f}"
+        pts = _curve_points(fl)
+        if pts:
+            fc += ",curves=master='" + " ".join(pts) + "'"
+
+        # ---- filtros de cor (presets + manuais, iguais à preview) ----
         eqs = []
         if fl.get("brightness"):
             eqs.append(f"brightness={float(fl['brightness']):.3f}")

@@ -2,7 +2,16 @@ import { useStore } from '../store'
 import { FILTER_PRESETS, filterString } from './Preview'
 import { TClip, VClip, AClip } from '../types'
 
-const FONTS = ['Montserrat', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
+const FONTS = ['Montserrat', 'Poppins ExtraBold', 'Bebas Neue', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
+
+/** Curvas de cor — mesmos nomes do backend (CURVE_PRESETS). */
+const CURVES: [string, string][] = [
+  ['', '— Nenhuma —'],
+  ['curvaS', 'Curva S (pop)'],
+  ['fade', 'Fade suave (leitoso)'],
+  ['contraste', 'Contraste suave'],
+  ['sombraLift', 'Sombras levantadas'],
+]
 
 /** Todas as transições xfade do FFmpeg (backend: XFADES). */
 export const TRANSITIONS: [string, string][] = [
@@ -49,6 +58,9 @@ const TEXT_STYLES: Record<string, { label: string; p: Partial<TClip> }> = {
   barra: { label: '📰 Barra inferior', p: { color: '#ffffff', bg: true, bgColor: '#000000', bgAlpha: 0.55, bold: false, size: 44, y: 0.88, animIn: 'slide', fadeIn: 0.4, fadeOut: 0.35 } },
   elegante: { label: '✒ Elegante', p: { color: '#e8d9a0', bg: false, bold: false, italic: true, font: 'Georgia', size: 58, fadeIn: 0.7, fadeOut: 0.7 } },
   destaque: { label: '🟡 Destaque', p: { color: '#0b0b0b', bg: true, bgColor: '#ffd23e', bgAlpha: 0.95, bold: true, size: 58, animIn: 'pop', fadeIn: 0.3 } },
+  tiktokgold: { label: '💰 TikTok Gold', p: { color: '#ffe23e', bg: true, bgColor: '#0b0b0b', bgAlpha: 0.75, bold: true, font: 'Poppins ExtraBold', size: 64, animIn: 'pop', fadeIn: 0.25, fadeOut: 0.2 } },
+  impacto: { label: '⚡ Título Impacto', p: { color: '#ffffff', bg: false, bold: true, font: 'Bebas Neue', size: 88, y: 0.42, animIn: 'slide', fadeIn: 0.4, fadeOut: 0.35 } },
+  legenda: { label: '💬 Legenda limpa', p: { color: '#ffffff', bg: true, bgColor: '#0b0b0b', bgAlpha: 0.55, bold: true, font: 'Montserrat', size: 46, y: 0.85, animIn: 'slide', fadeIn: 0.15, fadeOut: 0.15 } },
 }
 
 export default function Inspector() {
@@ -164,6 +176,53 @@ export default function Inspector() {
         <Row label={`Matiz: ${filters.hue ?? 0}°`}>
           <input type="range" min={-30} max={30} step={1} value={filters.hue ?? 0} onChange={(e) => setF('hue', +e.target.value)} />
         </Row>
+
+        <h4>Direção</h4>
+        <div className="btnrow">
+          <button className={`btn tiny ${!c.reverse ? 'active' : ''}`}
+            onClick={() => useStore.getState().patchClip('video', c.id, { reverse: false } as any)}>
+            ▶ Para a frente
+          </button>
+          <button className={`btn tiny ${c.reverse ? 'active' : ''}`}
+            onClick={() => useStore.getState().patchClip('video', c.id, { reverse: true } as any)}>
+            ◀◀ Reverso (para trás)
+          </button>
+        </div>
+        <h4>🎨 Cor pro</h4>
+        <label className="field"><span>Curva</span>
+          <select value={filters.curve || ''}
+            onChange={(e) => setF('curve', e.target.value as any)}>
+            {CURVES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </label>
+        <Row label={`Sombras: ${Math.round(filters.shadows ?? 0)}`}>
+          <input type="range" min={-100} max={100} step={1} value={filters.shadows ?? 0} onChange={(e) => setF('shadows', +e.target.value)} />
+        </Row>
+        <Row label={`Meios-tons: ${Math.round(filters.mids ?? 0)}`}>
+          <input type="range" min={-100} max={100} step={1} value={filters.mids ?? 0} onChange={(e) => setF('mids', +e.target.value)} />
+        </Row>
+        <Row label={`Realces: ${Math.round(filters.highlights ?? 0)}`}>
+          <input type="range" min={-100} max={100} step={1} value={filters.highlights ?? 0} onChange={(e) => setF('highlights', +e.target.value)} />
+        </Row>
+        <Row label={`Temperatura: ${Math.round(filters.temperature ?? 0)}`}>
+          <input type="range" min={-100} max={100} step={1} value={filters.temperature ?? 0} onChange={(e) => setF('temperature', +e.target.value)} />
+        </Row>
+        <Row label={`Tinte (verde ↔ magenta): ${Math.round(filters.tint ?? 0)}`}>
+          <input type="range" min={-100} max={100} step={1} value={filters.tint ?? 0} onChange={(e) => setF('tint', +e.target.value)} />
+        </Row>
+        <label className="chk">
+          <input type="checkbox" checked={!!filters.autoWB}
+            onChange={(e) => setF('autoWB', e.target.checked ? 1 : 0)} />
+          Balanço de brancos automático (gray-world)
+        </label>
+        <Row label={`Remoção de ruído de vídeo: ${Math.round((filters.vDenoise ?? 0) * 100)}%`}>
+          <input type="range" min={0} max={1} step={0.05} value={filters.vDenoise ?? 0} onChange={(e) => setF('vDenoise', +e.target.value)} />
+        </Row>
+        <label className="chk">
+          <input type="checkbox" checked={!!(c as any).denoise}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { denoise: e.target.checked } as any)} />
+          Remover ruído do áudio deste clip
+        </label>
 
         <h4>Transição (para o clip seguinte)</h4>
         <label className="field"><span>Tipo</span>

@@ -52,4 +52,40 @@ export const api = {
     j<{ id: string; status: string; progress: number; url?: string; error?: string; filesize?: number }>(
       `/api/render/${id}`,
     ),
+  // ---- VibeCut AI (Fase 5) ----
+  aiAnalyze: (assetId: string) =>
+    j<{ assetId: string; duration: number; scenes: number[]; silences: { start: number; end: number }[]; audioLevel: number | null; suggestedCuts: { type: string; start: number; end: number; dur: number; razao: string }[] }>(
+      '/api/ai/analyze',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assetId }) },
+    ),
+  aiCommand: (payload: {
+    timeline: unknown; text: string; analysis?: unknown; segments?: unknown[];
+    subtitleStyle?: unknown; musicAsset?: unknown; useLLM?: boolean;
+  }) =>
+    j<{ timeline: import('./types').Timeline; ops: unknown[]; changes: string[]; source: string; detail?: string[] }>(
+      '/api/ai/command',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) },
+    ),
+  aiTranscribe: (assetId: string, language?: string | null, modelSize = 'small') =>
+    j<{ language: string; segments: { start: number; end: number; text: string; words?: { w: string; start: number; end: number }[] }[] }>(
+      '/api/ai/transcribe',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assetId, language, modelSize }) },
+    ),
+  aiTranslate: (texts: string[], fromLang: string, toLang: string) =>
+    j<{ translations: string[]; from: string; to: string }>('/api/ai/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texts, fromLang, toLang }),
+    }),
+
+  // ---- biblioteca de efeitos sonoros ----
+  listSfx: () =>
+    j<{ name: string; file: string; url: string; duration: number; imported: string | null }[]>('/api/sfx'),
+  importSfx: (name: string) =>
+    j<import('./types').Asset>(`/api/sfx/import/${encodeURIComponent(name)}`, { method: 'POST' }),
+  uploadSfx: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return j<{ ok: boolean; name: string }>('/api/sfx/upload', { method: 'POST', body: fd })
+  },
 }

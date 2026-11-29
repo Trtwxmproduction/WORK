@@ -49,6 +49,8 @@ export type VClip = {
   animDur?: number
   /** retoque de pele: oval de suavização (frações do frame; r = fração da altura) */
   retouch?: { strength: number; x: number; y: number; r: number }
+  /** reproduzir ao contrário (reverso) */
+  reverse?: boolean
 }
 
 export type AClip = {

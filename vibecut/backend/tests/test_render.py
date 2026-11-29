@@ -153,6 +153,47 @@ def test_preset_moda_beauty_exporta():
     assert "colorchannelmixer=" in graph  # sepia
 
 
+def test_cor_curvas_temperatura_ruido():
+    """Fase 5: curvas, temperatura, tint, balanço de brancos auto e
+    remoção de ruído (vídeo hqdn3d + áudio afftdn) no comando FFmpeg."""
+    tl = {"fps": 30, "aspect": "16:9",
+          "video": [_vclip(0, 4, filters={"vDenoise": 0.5, "autoWB": 1,
+                                           "temperature": 30, "tint": -20,
+                                           "curve": "curvaS", "shadows": 20,
+                                           "mids": 0, "highlights": -15})],
+          "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake_a.mp4"
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "hqdn3d=2.00:1.50:3.00:2.25" in graph
+    assert "grayworld" in graph
+    assert "colortemperature=temperature=7100" in graph
+    assert "colorbalance=gm=0.100" in graph
+    assert "curves=master=" in graph
+    # sliders fundidos com o preset curvaS (0.25 → 0.25+20/100*0.12=0.27)
+    assert "0.25/0.27" in graph
+    assert "0.75/0.73" in graph
+
+
+def test_audio_denoise_afftdn():
+    tl = {"fps": 30, "aspect": "16:9",
+          "video": [_vclip(0, 4, denoise=True)], "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake_a.mp4"
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "afftdn=nr=12:nf=-25" in graph
+
+
+def test_curva_sem_filtros_nao_emite_curves():
+    tl = {"fps": 30, "aspect": "16:9", "video": [_vclip(0, 4)],
+          "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake_a.mp4"
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "curves=" not in graph
+    assert "grayworld" not in graph
+
+
 def test_build_command_retoque_zero_ignorado():
     """Retoque com strength 0 n\u00e3o adiciona filtros nem entradas extra."""
     tl = {"fps": 30, "aspect": "16:9",
@@ -164,6 +205,35 @@ def test_build_command_retoque_zero_ignorado():
     graph = cmd[cmd.index("-filter_complex") + 1]
     assert "maskedmerge" not in graph
     assert "color=c=black" not in " ".join(cmd)
+
+
+def test_reverse_video_e_audio():
+    """Reverso: reverse no vídeo + areverse no áudio, na direção certa."""
+    tl = {"fps": 30, "aspect": "16:9",
+          "video": [_vclip(0, 4, reverse=True, hasAudio=True, fadeIn=0.5)], "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake.mp4"
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    # o reverse tem de vir ANTES dos fades (fade-in respeita a direção final)
+    assert ",reverse" in graph
+    assert graph.index(",reverse") < graph.index("fade=t=in")
+    assert ",areverse" in graph
+
+
+def test_reverse_false_nao_emite():
+    tl = {"fps": 30, "aspect": "16:9", "video": [_vclip(0, 4)],
+          "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake.mp4"
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "reverse" not in graph
+
+
+def test_8k_target_size():
+    from app.core.ffmpeg_render import target_size
+    assert target_size("16:9", "4320") == (7680, 4320)
+    assert target_size("9:16", "4320") == (4320, 7680)
+    assert target_size("1:1", "4320") == (4320, 4320)
 
 
 def test_build_command_sem_faixa_de_audio():

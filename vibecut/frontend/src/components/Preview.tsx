@@ -32,7 +32,142 @@ export function filterString(p: Record<string, number>): string {
   if (p.saturation !== undefined && p.saturation !== 1) parts.push(`saturate(${p.saturation})`)
   if (p.hue) parts.push(`hue-rotate(${p.hue}deg)`)
   if (p.sepia) parts.push(`sepia(${p.sepia})`)
+  if (p.vDenoise && p.vDenoise > 0.01) parts.push(`blur(${(p.vDenoise * 3).toFixed(1)}px)`)
   return parts.join(' ') || 'none'
+}
+
+// ---------------------------------------------------------------------------
+// Cor pro — curvas (spline natural, igual ao FFmpeg curves) + temperatura/tinte
+// + balanço de brancos gray-world. Mesmos parâmetros do backend (ffmpeg_render).
+// ---------------------------------------------------------------------------
+export const CURVE_PRESETS: Record<string, [number, number][]> = {
+  curvaS: [[0, 0], [0.25, 0.18], [0.5, 0.5], [0.75, 0.82], [1, 1]],
+  fade: [[0, 0.08], [0.5, 0.52], [1, 0.92]],
+  contraste: [[0, 0], [0.45, 0.38], [0.55, 0.62], [1, 1]],
+  sombraLift: [[0, 0.07], [0.3, 0.32], [1, 1]],
+}
+
+/** Pontos da curva (preset + sliders sombras/meios/realces) — igual ao _curve_points do backend. */
+function curvePoints(fl: Record<string, number>): [number, number][] | null {
+  let pts: [number, number][] | null = null
+  const cp = fl.curve
+  if (cp && CURVE_PRESETS[cp]) pts = CURVE_PRESETS[cp].map((p) => [p[0], p[1]] as [number, number])
+  const manual: [number, number][] = []
+  for (const [key, xx, amp] of [['shadows', 0.25, 0.12], ['mids', 0.5, 0.1], ['highlights', 0.75, 0.12]] as const) {
+    const v = fl[key] || 0
+    if (Math.abs(v) > 0.5) manual.push([xx, Math.min(1, Math.max(0, xx + (v / 100) * amp))])
+  }
+  if (manual.length) {
+    const merged = new Map<number, number>((pts || [[0, 0], [1, 1]]).map((p) => [p[0], p[1]]))
+    for (const [x, y] of manual) merged.set(x, y)
+    pts = [...merged.entries()].sort((a, b) => a[0] - b[0]) as [number, number][]
+  }
+  return pts
+}
+
+/** Spline natural cúbica (a mesma interpolação do filtro curves do FFmpeg). */
+function splineEval(pts: [number, number][], xs: number[]): number[] {
+  const n = pts.length
+  const ys = pts.map((p) => p[1])
+  if (n === 1) return xs.map(() => ys[0])
+  // segundas derivadas (sistema tridiagonal — algoritmo de Thomas)
+  const m = new Array<number>(n).fill(0)
+  const l = new Array<number>(n).fill(0)
+  for (let i = 1; i < n - 1; i++) {
+    const dx1 = pts[i][0] - pts[i - 1][0], dx2 = pts[i + 1][0] - pts[i][0]
+    const r = (ys[i + 1] - ys[i]) / dx2 - (ys[i] - ys[i - 1]) / dx1
+    const den = dx1 * m[i - 1] + 2 * (dx1 + dx2)
+    m[i] = -dx2 / den
+    l[i] = (r - dx1 * l[i - 1]) / den
+  }
+  for (let i = n - 2; i >= 1; i--) m[i] = m[i] * m[i + 1] + l[i]
+  return xs.map((x) => {
+    if (x <= pts[0][0]) return ys[0]
+    if (x >= pts[n - 1][0]) return ys[n - 1]
+    let i = 0
+    while (i < n - 2 && x > pts[i + 1][0]) i++
+    const dx1 = pts[i + 1][0] - pts[i][0]
+    const A = (pts[i + 1][0] - x) / dx1, B = (x - pts[i][0]) / dx1
+    return (A * ys[i] + B * ys[i + 1] +
+      ((m[i] * (A ** 3 - A) + m[i + 1] * (B ** 3 - B)) * dx1 * dx1) / 6)
+  })
+}
+
+let gradeLUT: { key: string; r: Uint8ClampedArray; g: Uint8ClampedArray; b: Uint8ClampedArray } | null = null
+
+function buildGradeLUT(fl: Record<string, number>) {
+  const pts = curvePoints(fl)
+  const xs = Array.from({ length: 256 }, (_, i) => i / 255)
+  let base: number[]
+  if (pts) base = splineEval([[0, 0], ...pts.filter((p) => p[0] > 0 && p[0] < 1), [1, 1]] as [number, number][], xs)
+  else base = xs.slice()
+  const temp = (fl.temperature || 0) / 100  // -1..1 → ganhos por canal
+  const tint = (fl.tint || 0) / 100
+  const rGain = 1 + temp * 0.12 + tint * 0.05
+  const gGain = 1 - tint * 0.1
+  const bGain = 1 - temp * 0.12 - tint * 0.05
+  const r = new Uint8ClampedArray(256), g = new Uint8ClampedArray(256), b = new Uint8ClampedArray(256)
+  for (let i = 0; i < 256; i++) {
+    r[i] = Math.round(Math.max(0, Math.min(255, base[i] * 255 * rGain)))
+    g[i] = Math.round(Math.max(0, Math.min(255, base[i] * 255 * gGain)))
+    b[i] = Math.round(Math.max(0, Math.min(255, base[i] * 255 * bGain)))
+  }
+  gradeLUT = { key: JSON.stringify(fl), r, g, b }
+}
+
+export function needsGrade(fl: Record<string, number> | undefined): boolean {
+  if (!fl) return false
+  return !!(fl.curve || fl.shadows || fl.mids || fl.highlights ||
+    fl.temperature || fl.tint || fl.autoWB)
+}
+
+const gradeCv = typeof document !== 'undefined' ? document.createElement('canvas') : null
+const wbCv = typeof document !== 'undefined' ? document.createElement('canvas') : null
+
+/** Cor pro na preview: LUT por canal (curvas/temperatura/tinte) + gray-world autoWB. */
+export function applyGrade(ctx: CanvasRenderingContext2D, W: number, H: number, fl: Record<string, number>) {
+  if (!gradeCv || !needsGrade(fl)) return
+  const key = JSON.stringify(fl)
+  if (!gradeLUT || gradeLUT.key !== key) buildGradeLUT(fl)
+  const lut = gradeLUT!
+  const img = ctx.getImageData(0, 0, W, H)
+  const d = img.data
+  let rG = 1, gG = 1, bG = 1
+  if (fl.autoWB) {
+    // gray-world aproximado: médias dos canais numa amostra 64x64 do frame
+    wbCv!.width = 64; wbCv!.height = 64
+    const wc = wbCv!.getContext('2d')!
+    wc.drawImage(ctx.canvas, 0, 0, 64, 64)
+    const wd = wc.getImageData(0, 0, 64, 64).data
+    let mr = 0, mg = 0, mb = 0
+    for (let i = 0; i < wd.length; i += 4) { mr += wd[i]; mg += wd[i + 1]; mb += wd[i + 2] }
+    const n = wd.length / 4
+    mr /= n; mg /= n; mb /= n
+    const mean = (mr + mg + mb) / 3
+    rG = Math.min(1.3, Math.max(0.75, mean / (mr || 1)))
+    gG = Math.min(1.3, Math.max(0.75, mean / (mg || 1)))
+    bG = Math.min(1.3, Math.max(0.75, mean / (mb || 1)))
+  }
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = lut.r[d[i]] * rG
+    d[i + 1] = lut.g[d[i + 1]] * gG
+    d[i + 2] = lut.b[d[i + 2]] * bG
+  }
+  ctx.putImageData(img, 0, 0)
+}
+
+/** Desenha o clip num canvas intermédio, aplica o grade e compõe no principal. */
+type DrawSrc = CanvasImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number; videoWidth?: number; videoHeight?: number }
+function drawGraded(ctx: CanvasRenderingContext2D, src: DrawSrc, W: number, H: number,
+                    fit: 'cover' | 'contain', scale: number, dx: number, dy: number,
+                    fl: Record<string, number>) {
+  if (!gradeCv) return
+  gradeCv.width = W; gradeCv.height = H
+  const g = gradeCv.getContext('2d')!
+  g.clearRect(0, 0, W, H)
+  drawCover(g, src, W, H, fit, scale, dx, dy)
+  applyGrade(g, W, H, fl)
+  ctx.drawImage(gradeCv, 0, 0)
 }
 
 type ElMap = Map<string, HTMLVideoElement | HTMLAudioElement>
@@ -230,6 +365,12 @@ export default function Preview() {
       el.muted = !!c.muted
       el.volume = Math.min(1, Math.max(0, c.volume))
       const drift = Math.abs(el.currentTime - local)
+      if ((c as any).reverse) {
+        // reverso: o elemento não reproduz para trás → mostramos os frames por seek
+        if (!el.paused) el.pause()
+        if (drift > 0.08) el.currentTime = local
+        continue
+      }
       if (isPlaying) {
         if (drift > 0.35) el.currentTime = local
         if (el.paused) el.play().catch(() => {})
