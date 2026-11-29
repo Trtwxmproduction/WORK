@@ -22,6 +22,7 @@ const QUAL = [
 export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const [reso, setReso] = useState('1080')
   const [qual, setQual] = useState('media')
+  const [fps, setFps] = useState(useStore.getState().tl.fps || 30)
   const [job, setJob] = useState<Job | null>(null)
   const [err, setErr] = useState('')
   const timer = useRef<number | undefined>(undefined)
@@ -32,7 +33,8 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
     setErr('')
     const st = useStore.getState()
     try {
-      const { jobId } = await api.beginRender(st.tl, { resolution: reso, quality: qual, fps: st.tl.fps })
+      const tlFps = { ...st.tl, fps }
+      const { jobId } = await api.beginRender(tlFps, { resolution: reso, quality: qual, fps })
       setJob({ id: jobId, status: 'a_iniciar', progress: 0 })
       timer.current = window.setInterval(async () => {
         try {
@@ -62,6 +64,11 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             <label className="field"><span>Resolução</span>
               <select value={reso} onChange={(e) => setReso(e.target.value)}>
                 {RESOS.map((r) => <option key={r.v} value={r.v}>{r.label}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>FPS</span>
+              <select value={fps} onChange={(e) => setFps(+e.target.value)}>
+                {[24, 30, 48, 60, 90, 120, 144, 160].map((v) => <option key={v} value={v}>{v} fps</option>)}
               </select>
             </label>
             <label className="field"><span>Qualidade</span>
