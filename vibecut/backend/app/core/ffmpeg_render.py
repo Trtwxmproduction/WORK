@@ -96,6 +96,8 @@ CURVE_PRESETS: dict[str, list[tuple[float, float]]] = {
     "fade":     [(0.0, 0.08), (0.5, 0.52), (1.0, 0.92)],
     "contraste": [(0.0, 0.0), (0.45, 0.38), (0.55, 0.62), (1.0, 1.0)],
     "sombraLift": [(0.0, 0.07), (0.3, 0.32), (1.0, 1.0)],
+    # LOG → Rec.709: recupera pretos e contraste de filmagens em log (cor real)
+    "log": [(0.0, 0.0), (0.09, 0.01), (0.35, 0.30), (0.65, 0.72), (1.0, 1.0)],
 }
 
 
@@ -277,6 +279,14 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
         pts = _curve_points(fl)
         if pts:
             fc += ",curves=master='" + " ".join(pts) + "'"
+
+        # ---- nitidez (unsharp) e grão de filme (noise) ----
+        shp = float(fl.get("sharpness", 0) or 0)     # 0..100 → unsharp amount 0..2
+        if shp > 0.5:
+            fc += f",unsharp=5:5:{min(2.0, shp / 50.0):.2f}:5:5:0.0"
+        grn = float(fl.get("grain", 0) or 0)         # 0..100 → noise 2..45
+        if grn > 0.5:
+            fc += f",noise=alls={int(2 + grn * 0.43)}:allf=t+u"
 
         # ---- filtros de cor (presets + manuais, iguais à preview) ----
         eqs = []

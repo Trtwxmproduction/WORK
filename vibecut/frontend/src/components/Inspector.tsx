@@ -13,6 +13,7 @@ const CURVES: [string, string][] = [
   ['fade', 'Fade suave (leitoso)'],
   ['contraste', 'Contraste suave'],
   ['sombraLift', 'Sombras levantadas'],
+  ['log', '🎞 LOG → Rec.709 (cor real)'],
 ]
 
 /** Todas as transições xfade do FFmpeg (backend: XFADES). */
@@ -270,6 +271,17 @@ export default function Inspector() {
         <Row label={`Remoção de ruído de vídeo: ${Math.round((filters.vDenoise ?? 0) * 100)}%`}>
           <input type="range" min={0} max={1} step={0.05} value={filters.vDenoise ?? 0} onChange={(e) => setF('vDenoise', +e.target.value)} />
         </Row>
+        <h4>Nitidez e grão</h4>
+        <Row label={`🎞 Nitidez: ${Math.round(filters.sharpness ?? 0)}`}>
+          <input type="range" min={0} max={100} step={1} value={filters.sharpness ?? 0}
+            onChange={(e) => setF('sharpness', +e.target.value)}
+            aria-label="Nitidez do vídeo (unsharp)" data-testid="filter-sharpness" />
+        </Row>
+        <Row label={`Grão de filme: ${Math.round(filters.grain ?? 0)}`}>
+          <input type="range" min={0} max={100} step={1} value={filters.grain ?? 0}
+            onChange={(e) => setF('grain', +e.target.value)}
+            aria-label="Grão de filme" data-testid="filter-grain" />
+        </Row>
         <label className="chk">
           <input type="checkbox" checked={!!(c as any).denoise}
             onChange={(e) => useStore.getState().patchClip('video', c.id, { denoise: e.target.checked } as any)} />
@@ -472,8 +484,18 @@ export default function Inspector() {
       </label>
       <Row label={`Tamanho: ${c.size}`}>
         <input type="range" min={20} max={160} step={2} value={c.size}
-          onChange={(e) => useStore.getState().patchClip('text', c.id, { size: +e.target.value }, false)} />
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { size: +e.target.value }, false)}
+          aria-label="Tamanho do texto" data-testid="text-size" />
       </Row>
+      <div className="btnrow">
+        <button className="btn tiny" data-testid="text-size-down" aria-label="Diminuir tamanho da legenda"
+          onClick={() => useStore.getState().patchClip('text', c.id, { size: Math.max(20, c.size - 4) }, false)}>A−</button>
+        <button className="btn tiny" data-testid="text-size-up" aria-label="Aumentar tamanho da legenda"
+          onClick={() => useStore.getState().patchClip('text', c.id, { size: Math.min(160, c.size + 4) }, false)}>A+</button>
+        <span className="hint" style={{ alignSelf: 'center' }}>
+          {c.size <= 44 ? 'subtle' : c.size >= 90 ? 'grande' : 'equilibrado'}
+        </span>
+      </div>
       <div className="btnrow">
         <label className="field"><span>Cor</span>
           <input type="color" value={c.color} onChange={(e) => useStore.getState().patchClip('text', c.id, { color: e.target.value })} />

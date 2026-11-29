@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 
 from ..core.paths import MEDIA_DIR, PROJECTS_DIR
-from ..core.ffmpeg_render import target_size, video_layout_starts
+from ..core.ffmpeg_render import target_size, video_layout_starts, CURVE_PRESETS
 
 SCHEMA = "vibecut-agent/1"
 ASPECTS = ("16:9", "9:16", "1:1", "4:5")
@@ -237,6 +237,7 @@ def structured_state(proj: dict, registry: dict, exports: list | None = None) ->
             "hasVideo": bool(a.get("hasVideo")),
             "hasAudio": bool(a.get("hasAudio")),
             "url": a.get("url", ""),
+            "voice": a.get("voice", ""),
             "inProject": True,
             "fileExists": bool(a.get("file")) and (MEDIA_DIR / a["file"]).exists(),
         }
@@ -856,6 +857,45 @@ def op_ducking(proj: dict, enable: bool = True, level: float = 8.0) -> str:
     return f"ducking automático desativado em {n} clips de áudio"
 
 
+def op_narration(proj: dict, registry: dict, text: str, voice_id: str = "joao",
+                 translate_to: str | None = None, start: float | None = None,
+                 volume: float = 1.0) -> str:
+    """Narração TTS: sintetiza 'text' com a persona escolhida (6 vozes PT-PT),
+    registra o áudio na biblioteca e adiciona-o à trilha de áudio.
+    Tradução opcional (translate_to) via Argos (offline)."""
+    from ..core import tts as _tts
+    txt = str(text or "").strip()
+    if not txt:
+        raise ValueError("o texto da narração não pode estar vazio")
+    if translate_to and translate_to != "pt":
+        from ..core.speech import translate_texts
+        txt = translate_texts([txt], "pt", translate_to)[0]
+    aid = uuid.uuid4().hex[:12]
+    from ..core.paths import MEDIA_DIR as _MD
+    out = _MD / f"{aid}_voz_{voice_id}.mp3"
+    try:
+        res = _tts.synthesize(txt, voice_id, out)
+    except ConnectionError as e:
+        raise ValueError(str(e))
+    registry[aid] = {"id": aid, "name": out.name, "type": "audio",
+                     "file": out.name, "url": f"/media/files/{out.name}",
+                     "thumb": "", "duration": res["duration"],
+                     "width": 0, "height": 0,
+                     "hasVideo": False, "hasAudio": True, "voice": voice_id}
+    if aid not in proj["assetIds"]:
+        proj["assetIds"].append(aid)
+    stt = round(_num(start if start is not None else timeline_duration(tl_of(proj)), 0), 3)
+    proj["timeline"]["audio"].append({
+        "id": uuid.uuid4().hex[:10], "kind": "audio", "assetId": aid,
+        "start": stt, "dur": round(max(0.2, res["duration"]), 3), "srcIn": 0,
+        "speed": 1, "volume": _num(volume, 0, 4), "fadeIn": 0, "fadeOut": 0})
+    return f"narração '{txt[:24]}…' com a voz {voice_id} adicionada ({res['duration']:.1f}s)"
+
+
+def tl_of(proj: dict) -> dict:
+    return proj["timeline"]
+
+
 # ---------------------------------------------------------------------------
 # Legendas SRT/VTT (exportar e importar)
 # ---------------------------------------------------------------------------
@@ -923,6 +963,10 @@ BATCH_ACTIONS = {
     "duration": lambda p, reg, o: op_set_duration(p, reg, o.get("seconds", 0)),
     "subtitles": lambda p, reg, o: op_subtitles(p, o.get("segments") or [], o.get("style")),
     "ducking": lambda p, reg, o: op_ducking(p, bool(o.get("enable", True))),
+    "narration": lambda p, reg, o: op_narration(p, reg, o.get("text", ""),
+                                                 o.get("voiceId", "joao"),
+                                                 o.get("translateTo"),
+                                                 o.get("start"), o.get("volume", 1.0)),
     "titles": lambda p, reg, o: op_title(p, o.get("text") or o.get("spec", {}).get("text", ""),
                                         o.get("preset") or (o.get("spec") or {}).get("preset", "apple-title"),
                                         o.get("start") if o.get("start") is not None
@@ -953,6 +997,7 @@ def op_batch(proj: dict, registry: dict, ops: list) -> list[str]:
 
 def capabilities() -> dict:
     """Manifesto máquina-legível: tudo o que um agente pode fazer."""
+    from .tts import VOICES
     return {
         "schema": SCHEMA,
         "revision": revision(),
@@ -973,7 +1018,9 @@ def capabilities() -> dict:
         "subtitleFormats": ["srt", "vtt"],
         "filters": ["chroma", "curve", "brightness", "contrast", "saturation", "hue", "sepia",
                     "shadows", "mids", "highlights", "temperature", "tint",
-                    "autoWB", "vDenoise"],
+                    "autoWB", "vDenoise", "sharpness", "grain"],
+        "curves": sorted(CURVE_PRESETS),
+        "voices": [v["id"] for v in VOICES],
         "undoRedo": {"maxHistory": MAX_HISTORY},
         "docs": "/api/agent/docs (docs/AGENT-API.md)",
     }

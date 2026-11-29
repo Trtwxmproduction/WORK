@@ -296,3 +296,19 @@ body {
 .clip.overlay { background: #3d2c14; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
 .clip.overlay .stream-badge { top: 3px; }
 .offline-badge { font-size: 11px; color: #6fe08a; border: 1px solid rgba(48, 209, 88, 0.35); border-radius: 6px; padding: 2px 8px; }
+
+/* ---- narração: cartas de personagens (6 vozes PT-PT) ---- */
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.modal-head h2 { margin: 0; font-size: 16px; }
+.voice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.voice-card {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  background: rgba(255,255,255,0.03); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 6px; cursor: pointer; color: var(--text, #eee);
+}
+.voice-card.active { border-color: var(--accent); background: rgba(0,122,255,0.12); }
+.voice-card:hover { border-color: var(--accent); }
+.voice-photo { border-radius: 50%; background: #1c1c1e; }
+.voice-name { font-weight: 700; font-size: 13px; }
+.voice-desc { font-size: 10px; color: var(--dim); }
+@media (max-width: 720px) { .voice-grid { grid-template-columns: repeat(2, 1fr); } }

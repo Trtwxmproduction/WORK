@@ -101,6 +101,30 @@ determinística, validações e verificação de exportação.
 ### Atalhos de teclado
 `Espaço` reproduzir/pausar · `S` dividir · `D` duplicar · `Del` apagar · `←/→` mover frame (`Shift` = 1s) · `Ctrl+Z/Y` desfazer/refazer
 
+## 🎙 Narração com vozes de personagens (PT-PT)
+
+Botão **🗣 Vozes** na barra superior: 6 personagens com foto (avatar), cada uma
+com voz própria de **português de Portugal** — João (homem adulto), Ana (mulher
+adulta), Miguel (homem jovem), Sofia (mulher jovem), Tomás (menino) e Beatriz
+(menina). Escreve o texto, escolhe a personagem e clica **Gerar narração**: o
+áudio entra direto na trilha A1. Podes também **traduzir o texto** antes de
+narrar (inglês, espanhol, francês, alemão, italiano, neerlandês — tradução
+offline via Argos). A síntese usa voz neural (edge-tts) e precisa de internet;
+sem rede aparece uma mensagem clara.
+
+## 🎞 Cor e imagem pro
+
+No inspetor, com um clip de vídeo selecionado:
+
+- **Nitidez** (unsharp) e **grão de filme** — sliders 0–100 com pré-visualização
+  em tempo real e render idêntico no FFmpeg
+- **Balanço de brancos**: temperatura (quente ↔ frio), tinte (verde ↔ magenta) e
+  balanço automático gray-world
+- **LOG → Rec.709**: opção "🎞 LOG → Rec.709 (cor real)" nas curvas — recupera
+  pretos e contraste de filmagens gravadas em log
+- Curvas manuais (sombras/meios/realces) e presets de cor (cinema, teal &
+  orange, golden hour…)
+
 ## 🤖 API de edição local para IA (Agent API)
 
 Para além do Assistente IA dentro do editor, existe uma **API REST local
@@ -119,7 +143,9 @@ contador de **revisão** em todas as respostas de estado, **títulos animados**
 (`POST /titles`), catálogo de estilos (`GET /presets`), **trilha de sobreposição
 V2** com PiP e **chroma key** (green screen), **ducking automático**
 (`POST /ducking` — a música baixa quando há fala) e **legendas SRT/VTT**
-(`GET /subtitles/srt`, `GET /subtitles/vtt`, `POST /subtitles/import`).
+(`GET /subtitles/srt`, `GET /subtitles/vtt`, `POST /subtitles/import`),
+**narração TTS com 6 vozes PT-PT** (`POST /api/voices/narrate` + ação
+`narration` em `/ops`), **nitidez/grão/LOG** como filtros de clip.
 
 **Tipografia Apple + Liquid Glass**: presets de legendas `apple`, `liquid-glass`,
 `apple-rounded` e `apple-serif` (fontes SF Pro Display/Rounded e New York) com

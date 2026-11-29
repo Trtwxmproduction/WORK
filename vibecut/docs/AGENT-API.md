@@ -192,6 +192,9 @@ ilegível). O mesmo endpoint do editor (`/api/render/{id}`) também verifica.
 | GET | `/subtitles/vtt` | Exporta as legendas do projeto ativo em **WebVTT** |
 | POST | `/subtitles/import` | Importa SRT/VTT (`{srt, preset?, style?}`) para a trilha de texto |
 | POST | `/ducking` | Ducking automático (música baixa com a fala) `{enable: true\|false}` |
+| POST | `/api/voices/narrate` | Narração TTS: `{text, voiceId, translateTo?, addToProject?}` — 6 vozes PT-PT |
+| GET | `/api/voices` | Catálogo das personagens (nome, género, idade) |
+| GET | `/api/voices/avatar/{id}.svg` | Foto/avatar SVG de cada personagem |
 | GET | `/exports` | Lista das exportações desta sessão do servidor |
 
 ### POST /ops — lote atómico
@@ -208,7 +211,9 @@ ilegível). O mesmo endpoint do editor (`/api/render/{id}`) também verifica.
 
 Ações válidas (ver `GET /capabilities` → `actions`): `clip.add`, `clip.remove`,
 `clip.move`, `clip.trim`, `clip.split`, `clip.duplicate`, `clip.update`,
-`clip.transition`, `settings`, `duration`, `subtitles`, `titles`, `ducking`.
+`clip.transition`, `settings`, `duration`, `subtitles`, `titles`, `ducking`,
+`narration` (`{text, voiceId, translateTo?, start?, volume?}` — sintetiza a
+voz da personagem e adiciona à trilha de áudio).
 
 **Atómico:** se qualquer operação falhar (400), NENHUMA é aplicada e o
 histórico fica intacto. Em caso de sucesso, um único `undo` desfaz o lote
@@ -255,6 +260,29 @@ da timeline. Aplicado com undo (uma transação). Também disponível em lote:
   backend (opcional; sem rede/chave cai no motor local).
 - O resultado é aplicado ao projeto ativo numa única transação (um `undo`
   desfaz tudo). Comando não reconhecido → 400 com sugestões.
+
+### Narração — 6 vozes PT-PT (personagens)
+
+```json
+{"action": "narration", "text": "Bem-vindo ao VibeCut", "voiceId": "ana"}
+```
+
+Vozes (`GET /api/voices` ou `GET /capabilities` → `voices`):
+`joao` (homem adulto), `ana` (mulher adulta), `miguel` (homem jovem),
+`sofia` (mulher jovem), `tomas` (menino), `beatriz` (menina). Avatares em
+`GET /api/voices/avatar/{id}.svg`. `translateTo` traduz antes de narrar
+(Argos, offline). A síntese usa voz neural (edge-tts) e **precisa de
+internet**; sem rede devolve 502 com mensagem clara.
+
+### Nitidez, grão e cor LOG (filtros de vídeo)
+
+Em `clip/update` → `patch.filters` (qualquer clip de vídeo):
+- `"sharpness": 0..100` — nitidez (unsharp do FFmpeg; 50 ≈ suave)
+- `"grain": 0..100` — grão de filme (noise)
+- `"curve": "log"` — LOG → Rec.709 (recupera pretos/contraste de filmagens
+  em log para a cor real)
+- balanço de brancos: `"temperature"`, `"tint"` (−100..100) e `"autoWB"`
+  (gray-world)
 
 ### Sobreposições (trilha V2) — PiP e chroma key
 

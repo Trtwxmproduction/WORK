@@ -5,8 +5,11 @@ import {
 } from './types'
 import { api } from './api'
 
+type VoicePersona = { id: string; name: string; desc: string; gender: string; age: string }
+
 type Store = {
   assets: Asset[]
+  voices: VoicePersona[]
   projectAssets: string[]
   mediaErrors: Record<string, string>
   tl: Timeline
@@ -21,6 +24,7 @@ type Store = {
 
   setToast: (s: string) => void
   loadAssets: () => Promise<void>
+  loadVoices: () => Promise<void>
   importFiles: (files: FileList | File[]) => Promise<void>
   setSel: (s: Selection) => void
   setPlayhead: (t: number) => void
@@ -53,6 +57,7 @@ function cloneTL(tl: Timeline): Timeline {
 
 export const useStore = create<Store>((set, get) => ({
   assets: [],
+  voices: [],
   projectAssets: [],
   mediaErrors: {},
   tl: emptyTimeline(),
@@ -74,6 +79,14 @@ export const useStore = create<Store>((set, get) => ({
     } catch {
       set({ toast: 'Backend não responde — arranca o servidor (python backend/run.py)' })
     }
+  },
+
+  loadVoices: async () => {
+    if (get().voices.length) return
+    try {
+      const r = await api.listVoices()
+      set({ voices: r.voices })
+    } catch { /* backend offline — o modal mostra o erro ao gerar */ }
   },
 
   importFiles: async (files) => {

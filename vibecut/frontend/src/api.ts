@@ -111,6 +111,23 @@ export const api = {
       body: JSON.stringify({ off: true }),
     }),
 
+  // ---- narração com vozes PT-PT (personagens) ----
+  listVoices: () =>
+    j<{ voices: { id: string; name: string; desc: string; gender: string; age: string }[] }>(
+      '/api/voices',
+    ),
+  narrateVoice: (payload: {
+    text: string; voiceId: string; translateTo?: string | null;
+    translateFrom?: string; addToProject?: boolean;
+  }) =>
+    j<{ asset: import('./types').Asset & { voice: string }; duration: number;
+       text: string; translated: boolean; addedToProject: boolean }>(
+      '/api/voices/narrate',
+      { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload) },
+    ),
+
   // ---- legendas SRT/VTT + ducking (Fase 8) ----
   subtitlesSrt: async () => {
     const r = await fetch('/api/agent/subtitles/srt')

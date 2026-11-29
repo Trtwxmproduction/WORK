@@ -9,6 +9,7 @@ import Inspector from './components/Inspector'
 import ExportDialog from './components/ExportDialog'
 import AIModal from './components/AIModal'
 import TemplateModal from './components/TemplateModal'
+import VoicesModal from './components/VoicesModal'
 
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 
@@ -16,6 +17,7 @@ export default function App() {
   const [showExport, setShowExport] = useState(false)
   const [showAI, setShowAI] = useState(false)
   const [showTpl, setShowTpl] = useState(false)
+  const [showVoices, setShowVoices] = useState(false)
   const [panel, setPanel] = useState<'media' | 'props'>('media')
   const [projName, setProjName] = useState('sem-nome')
   const [installEvt, setInstallEvt] = useState<InstallPromptEvent | null>(null)
@@ -127,6 +129,13 @@ export default function App() {
           {offlineReady && !installEvt && (
             <span className="offline-badge" data-testid="offline-ready" title="Funciona offline — app instalável pelo menu do navegador">⚡ Offline</span>
           )}
+          <button className="btn" data-testid="btn-voices"
+            aria-label="Abrir narração com vozes de personagens"
+            onMouseEnter={() => useStore.getState().loadVoices()}
+            onClick={() => { useStore.getState().loadVoices(); setShowVoices(true) }}
+            title="Narração com 6 vozes PT-PT (homem/mulher, adulto/jovem/criança)">
+            🗣 Vozes
+          </button>
           <button className="btn" onClick={() => setShowAI(true)} aria-label="Abrir assistente de inteligência artificial" data-testid="btn-ai">✨ IA</button>
           <button className="btn" onClick={() => setShowTpl(true)} aria-label="Abrir templates inteligentes" data-testid="btn-templates">🧤 Templates</button>
           <button className="btn" onClick={newProj} aria-label="Criar novo projeto" data-testid="btn-new-project">🆕 Novo</button>
@@ -164,6 +173,7 @@ export default function App() {
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showAI && <AIModal onClose={() => setShowAI(false)} />}
       {showTpl && <TemplateModal onClose={() => setShowTpl(false)} />}
+      {showVoices && <VoicesModal onClose={() => setShowVoices(false)} />}
       <div className="version">{tl.video.length + tl.audio.length + tl.text.length + tl.overlay.length} clips · VIBECUT BY TRTWXM 0.2</div>
     </div>
   )

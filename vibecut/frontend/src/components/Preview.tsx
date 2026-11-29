@@ -45,6 +45,8 @@ export const CURVE_PRESETS: Record<string, [number, number][]> = {
   fade: [[0, 0.08], [0.5, 0.52], [1, 0.92]],
   contraste: [[0, 0], [0.45, 0.38], [0.55, 0.62], [1, 1]],
   sombraLift: [[0, 0.07], [0.3, 0.32], [1, 1]],
+  // LOG → Rec.709: recupera pretos e contraste de filmagens em log (cor real)
+  log: [[0, 0], [0.09, 0.01], [0.35, 0.3], [0.65, 0.72], [1, 1]],
 }
 
 /** Pontos da curva (preset + sliders sombras/meios/realces) — igual ao _curve_points do backend. */
@@ -198,6 +200,58 @@ function applyRetouch(ctx: CanvasRenderingContext2D, W: number, H: number,
   ctx.restore()
 }
 
+/** Nitidez na preview: unsharp mask 3×3 (kernel com base na vizinhança cruz). */
+function applySharpen(ctx: CanvasRenderingContext2D, W: number, H: number, amount: number) {
+  const k = (Math.min(100, Math.max(0, amount)) / 100) * 1.4
+  if (k <= 0.01) return
+  const img = ctx.getImageData(0, 0, W, H)
+  const d = img.data
+  const src = new Uint8ClampedArray(d)
+  for (let y = 1; y < H - 1; y++) {
+    let i = (y * W + 1) * 4
+    for (let x = 1; x < W - 1; x++, i += 4) {
+      for (let ch = 0; ch < 3; ch++) {
+        const c0 = src[i + ch]
+        const lap = 4 * c0 - src[i - 4 + ch] - src[i + 4 + ch]
+          - src[i - W * 4 + ch] - src[i + W * 4 + ch]
+        d[i + ch] = c0 + k * lap * 0.5
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+}
+
+/** Grão de filme na preview: ruído animado em composite 'overlay'. */
+let noiseTile: HTMLCanvasElement | null = null
+function getNoiseTile(): HTMLCanvasElement {
+  if (noiseTile) return noiseTile
+  const t = document.createElement('canvas')
+  t.width = t.height = 128
+  const tc = t.getContext('2d')!
+  const img = tc.createImageData(128, 128)
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 128 + (Math.random() * 2 - 1) * 64
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v
+    img.data[i + 3] = 255
+  }
+  tc.putImageData(img, 0, 0)
+  noiseTile = t
+  return t
+}
+function applyGrain(ctx: CanvasRenderingContext2D, W: number, H: number, amount: number) {
+  const a = (Math.min(100, Math.max(0, amount)) / 100) * 0.32
+  if (a <= 0.01) return
+  const pat = ctx.createPattern(getNoiseTile(), 'repeat')
+  if (!pat) return
+  ctx.save()
+  ctx.globalAlpha = a
+  ctx.globalCompositeOperation = 'overlay'
+  ctx.translate(-Math.floor(Math.random() * 128), -Math.floor(Math.random() * 128))
+  ctx.fillStyle = pat
+  ctx.fillRect(0, 0, W + 128, H + 128)
+  ctx.restore()
+}
+
 export default function Preview() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const els = useRef<ElMap>(new Map())
@@ -332,6 +386,9 @@ export default function Preview() {
       const ai = tl.video.findIndex((c, i) => t >= lay.start[i] && t < lay.start[i] + c.dur)
       const act = ai >= 0 ? (tl.video[ai] as VClip) : null
       if (act && act.retouch && act.retouch.strength > 0) applyRetouch(ctx, W, H, act.retouch)
+      const afl = (act?.filters || {}) as Record<string, number>
+      if (afl.sharpness) applySharpen(ctx, W, H, afl.sharpness)
+      if (afl.grain) applyGrain(ctx, W, H, afl.grain)
     }
 
     // sobreposições (V2) — PiP, green screen (croma), imagens
