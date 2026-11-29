@@ -1,0 +1,31 @@
+{
+  "name": "VibeCut AI — Editor de Vídeo Profissional",
+  "short_name": "VibeCut",
+  "description": "Editor de vídeo profissional da TRTWXM. Instala no Windows, Mac, Android e iPhone e funciona offline.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c0e13",
+  "theme_color": "#0c0e13",
+  "lang": "pt",
+  "categories": [
+    "video",
+    "productivity",
+    "multimedia"
+  ],
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "name": "vibecut-ai",
+  "productName": "VibeCut AI",
+  "version": "1.0.0",
+  "description": "VibeCut AI — Editor de Vídeo Profissional (TRTWXM)",
+  "main": "main.js",
+  "author": "TRTWXM Production",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.trtwxm.vibecut",
+    "productName": "VibeCut AI",
+    "files": [
+      "main.js",
+      "index.html",
+      "icon.svg"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.video"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    }
+  }
+}

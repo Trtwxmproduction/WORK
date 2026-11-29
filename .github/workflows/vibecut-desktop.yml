@@ -1,0 +1,33 @@
+name: Build VibeCut Desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [vibe/vibecut-desktop-b58ff3, main]
+    paths: [index.html, desktop/**, .github/workflows/vibecut-desktop.yml]
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Copiar app web para a shell desktop
+        run: cp index.html icon.svg desktop/
+        shell: bash
+      - name: Instalar dependencias
+        working-directory: desktop
+        run: npm install
+      - name: Compilar instaladores
+        working-directory: desktop
+        run: npm run dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibecut-${{ matrix.os }}
+          path: desktop/dist/*
+          if-no-files-found: error
