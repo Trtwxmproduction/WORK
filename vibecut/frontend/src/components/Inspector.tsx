@@ -1,0 +1,295 @@
+import { useStore } from '../store'
+import { FILTER_PRESETS, filterString } from './Preview'
+import { TClip, VClip, AClip } from '../types'
+
+const FONTS = ['Montserrat', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
+
+const TEXT_STYLES: Record<string, { label: string; p: Partial<TClip> }> = {
+  normal: { label: 'Normal', p: { color: '#ffffff', bg: false, bold: true, italic: false, size: 56 } },
+  cinema: { label: '🎬 Cinema', p: { color: '#f5efe0', bg: false, bold: true, italic: false, size: 60, fadeIn: 0.5, fadeOut: 0.5, animIn: 'slide' } },
+  pop: { label: '💥 Pop', p: { color: '#ffd23e', bg: true, bgColor: '#0b2a4a', bgAlpha: 0.55, bold: true, size: 64, animIn: 'pop', fadeIn: 0.35, fadeOut: 0.3 } },
+  barra: { label: '📰 Barra inferior', p: { color: '#ffffff', bg: true, bgColor: '#000000', bgAlpha: 0.55, bold: false, size: 44, y: 0.88, animIn: 'slide', fadeIn: 0.4, fadeOut: 0.35 } },
+  elegante: { label: '✒ Elegante', p: { color: '#e8d9a0', bg: false, bold: false, italic: true, font: 'Georgia', size: 58, fadeIn: 0.7, fadeOut: 0.7 } },
+  destaque: { label: '🟡 Destaque', p: { color: '#0b0b0b', bg: true, bgColor: '#ffd23e', bgAlpha: 0.95, bold: true, size: 58, animIn: 'pop', fadeIn: 0.3 } },
+}
+
+export default function Inspector() {
+  const sel = useStore((s) => s.sel)
+  const tl = useStore((s) => s.tl)
+  const assets = useStore((s) => s.assets)
+
+  if (!sel) {
+    return (
+      <div className="inspector">
+        <h3>Projeto</h3>
+        <label className="field">
+          <span>Proporção</span>
+          <select value={tl.aspect} onChange={(e) => useStore.getState().setAspect(e.target.value as any)}>
+            <option value="16:9">16:9 — YouTube</option>
+            <option value="9:16">9:16 — Reels/TikTok</option>
+            <option value="1:1">1:1 — Quadrado</option>
+            <option value="4:5">4:5 — Instagram</option>
+          </select>
+        </label>
+        <p className="hint">Seleciona um clip na linha do tempo para editar velocidade, volume, filtros, animações e transições.</p>
+      </div>
+    )
+  }
+
+  const assetOf = (id: string) => assets.find((a) => a.id === id)
+
+  if (sel.kind === 'video') {
+    const c = tl.video.find((x) => x.id === sel.id) as VClip | undefined
+    if (!c) return null
+    const asset = assetOf(c.assetId)
+    const filters = (c as any).filters || {}
+    const setF = (k: string, v: number) =>
+      useStore.getState().patchClip('video', c.id, { filters: { ...filters, [k]: v } } as any, false)
+    return (
+      <div className="inspector">
+        <h3>🎬 {asset?.name || 'vídeo'}</h3>
+
+        <Row label={`Velocidade: ${c.speed.toFixed(2)}×`}>
+          <input type="range" min={0.25} max={4} step={0.05} value={c.speed}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { speed: +e.target.value }, false)} />
+        </Row>
+        <div className="btnrow">
+          {[0.5, 1, 1.5, 2].map((sp) => (
+            <button key={sp} className={`btn tiny ${c.speed === sp ? 'active' : ''}`}
+              onClick={() => useStore.getState().patchClip('video', c.id, { speed: sp })}>{sp}×</button>
+          ))}
+        </div>
+
+        <Row label={`Volume: ${Math.round(c.volume * 100)}%`}>
+          <input type="range" min={0} max={1.5} step={0.05} value={c.volume}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { volume: +e.target.value }, false)} />
+        </Row>
+        <label className="chk">
+          <input type="checkbox" checked={c.muted}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { muted: e.target.checked })} />
+          Silenciar
+        </label>
+
+        <Row label={`Fade entrada: ${c.fadeIn.toFixed(1)}s`}>
+          <input type="range" min={0} max={2} step={0.1} value={c.fadeIn}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { fadeIn: +e.target.value }, false)} />
+        </Row>
+        <Row label={`Fade saída: ${c.fadeOut.toFixed(1)}s`}>
+          <input type="range" min={0} max={2} step={0.1} value={c.fadeOut}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { fadeOut: +e.target.value }, false)} />
+        </Row>
+
+        <h4>Animações (motion graphics)</h4>
+        <label className="field"><span>Entrada</span>
+          <select value={(c as any).animIn || 'none'}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { animIn: e.target.value } as any)}>
+            <option value="none">Nenhuma</option>
+            <option value="fade">Fade (aparecer)</option>
+            <option value="zoom">Zoom (aproximar)</option>
+            <option value="slide-left">Deslizar ← </option>
+            <option value="slide-right">Deslizar →</option>
+            <option value="slide-up">Deslizar ↑</option>
+            <option value="slide-down">Deslizar ↓</option>
+          </select>
+        </label>
+        <label className="field"><span>Saída</span>
+          <select value={(c as any).animOut || 'none'}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { animOut: e.target.value } as any)}>
+            <option value="none">Nenhuma</option>
+            <option value="fade">Fade (desaparecer)</option>
+            <option value="zoom">Zoom (afastar)</option>
+          </select>
+        </label>
+        <Row label={`Duração da animação: ${((c as any).animDur ?? 0.6).toFixed(1)}s`}>
+          <input type="range" min={0.2} max={1.5} step={0.1} value={(c as any).animDur ?? 0.6}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { animDur: +e.target.value } as any, false)} />
+        </Row>
+
+        <h4>Filtros de cor</h4>
+        <div className="btnrow wrap">
+          {Object.entries(FILTER_PRESETS).map(([k, v]) => (
+            <button key={k} className={`btn tiny ${JSON.stringify(filters) === JSON.stringify(v.p) ? 'active' : ''}`}
+              onClick={() => useStore.getState().patchClip('video', c.id, { filters: v.p } as any)}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+        <Row label={`Brilho: ${(filters.brightness ?? 0).toFixed(2)}`}>
+          <input type="range" min={-0.3} max={0.3} step={0.01} value={filters.brightness ?? 0} onChange={(e) => setF('brightness', +e.target.value)} />
+        </Row>
+        <Row label={`Contraste: ${(filters.contrast ?? 1).toFixed(2)}`}>
+          <input type="range" min={0.5} max={1.6} step={0.01} value={filters.contrast ?? 1} onChange={(e) => setF('contrast', +e.target.value)} />
+        </Row>
+        <Row label={`Saturação: ${(filters.saturation ?? 1).toFixed(2)}`}>
+          <input type="range" min={0} max={2} step={0.01} value={filters.saturation ?? 1} onChange={(e) => setF('saturation', +e.target.value)} />
+        </Row>
+        <Row label={`Matiz: ${filters.hue ?? 0}°`}>
+          <input type="range" min={-30} max={30} step={1} value={filters.hue ?? 0} onChange={(e) => setF('hue', +e.target.value)} />
+        </Row>
+
+        <h4>Transição (para o clip seguinte)</h4>
+        <label className="field"><span>Tipo</span>
+          <select value={c.transition.type}
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { transition: { ...c.transition, type: e.target.value as any } })}>
+            <option value="none">✂ Corte seco</option>
+            <option value="fade">↔ Crossfade</option>
+            <option value="fadeblack">◼ Fade a preto</option>
+            <option value="dissolve">◌ Dissolver</option>
+            <option value="wipeleft">Wipe ←</option>
+            <option value="wiperight">Wipe →</option>
+            <option value="wipeup">Wipe ↑</option>
+            <option value="wipedown">Wipe ↓</option>
+            <option value="slideleft">Deslizar ←</option>
+            <option value="slideright">Deslizar →</option>
+            <option value="slideup">Deslizar ↑</option>
+            <option value="slidedown">Deslizar ↓</option>
+            <option value="circleopen">Círculo abre</option>
+            <option value="circleclose">Círculo fecha</option>
+            <option value="radial">Radial</option>
+            <option value="pixelize">Pixelizar</option>
+            <option value="smoothleft">Smooth ←</option>
+            <option value="smoothright">Smooth →</option>
+            <option value="smoothup">Smooth ↑</option>
+            <option value="smoothdown">Smooth ↓</option>
+          </select>
+        </label>
+        {c.transition.type !== 'none' && (
+          <Row label={`Duração: ${c.transition.dur.toFixed(1)}s`}>
+            <input type="range" min={0.2} max={2} step={0.1} value={c.transition.dur}
+              onChange={(e) => useStore.getState().patchClip('video', c.id, { transition: { ...c.transition, dur: +e.target.value } })} />
+          </Row>
+        )}
+        <label className="field"><span>Enquadramento</span>
+          <select value={c.fit} onChange={(e) => useStore.getState().patchClip('video', c.id, { fit: e.target.value as any })}>
+            <option value="cover">Preencher (corta)</option>
+            <option value="contain">Caber (barras)</option>
+          </select>
+        </label>
+
+        <div className="btnrow">
+          <button className="btn" onClick={() => useStore.getState().moveVideoClip(c.id, -1)}>← Mover</button>
+          <button className="btn" onClick={() => useStore.getState().moveVideoClip(c.id, 1)}>Mover →</button>
+        </div>
+        <div className="filter-preview-note">Pré-visualização: {filterString(filters)}</div>
+      </div>
+    )
+  }
+
+  if (sel.kind === 'audio') {
+    const c = tl.audio.find((x) => x.id === sel.id) as AClip | undefined
+    if (!c) return null
+    const asset = assetOf(c.assetId)
+    return (
+      <div className="inspector">
+        <h3>🎵 {asset?.name || 'áudio'}</h3>
+        <Row label={`Volume: ${Math.round(c.volume * 100)}%`}>
+          <input type="range" min={0} max={1.5} step={0.05} value={c.volume}
+            onChange={(e) => useStore.getState().patchClip('audio', c.id, { volume: +e.target.value }, false)} />
+        </Row>
+        <Row label={`Velocidade: ${c.speed.toFixed(2)}×`}>
+          <input type="range" min={0.25} max={4} step={0.05} value={c.speed}
+            onChange={(e) => useStore.getState().patchClip('audio', c.id, { speed: +e.target.value }, false)} />
+        </Row>
+        <Row label={`Fade entrada: ${c.fadeIn.toFixed(1)}s`}>
+          <input type="range" min={0} max={3} step={0.1} value={c.fadeIn}
+            onChange={(e) => useStore.getState().patchClip('audio', c.id, { fadeIn: +e.target.value }, false)} />
+        </Row>
+        <Row label={`Fade saída: ${c.fadeOut.toFixed(1)}s`}>
+          <input type="range" min={0} max={3} step={0.1} value={c.fadeOut}
+            onChange={(e) => useStore.getState().patchClip('audio', c.id, { fadeOut: +e.target.value }, false)} />
+        </Row>
+      </div>
+    )
+  }
+
+  const c = tl.text.find((x) => x.id === sel.id) as TClip | undefined
+  if (!c) return null
+  return (
+    <div className="inspector">
+      <h3>🅣 Texto</h3>
+      <label className="field"><span>Texto</span>
+        <textarea rows={3} value={c.text}
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { text: e.target.value }, false)} />
+      </label>
+      <h4>Estilos rápidos</h4>
+      <div className="btnrow wrap">
+        {Object.entries(TEXT_STYLES).map(([k, v]) => (
+          <button key={k} className="btn tiny" onClick={() => useStore.getState().patchClip('text', c.id, v.p as any)}>{v.label}</button>
+        ))}
+      </div>
+      <label className="field"><span>Fonte</span>
+        <select value={c.font} onChange={(e) => useStore.getState().patchClip('text', c.id, { font: e.target.value })}>
+          {FONTS.map((f) => <option key={f}>{f}</option>)}
+        </select>
+      </label>
+      <Row label={`Tamanho: ${c.size}`}>
+        <input type="range" min={20} max={160} step={2} value={c.size}
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { size: +e.target.value }, false)} />
+      </Row>
+      <div className="btnrow">
+        <label className="field"><span>Cor</span>
+          <input type="color" value={c.color} onChange={(e) => useStore.getState().patchClip('text', c.id, { color: e.target.value })} />
+        </label>
+        <label className="chk">
+          <input type="checkbox" checked={c.bold} onChange={(e) => useStore.getState().patchClip('text', c.id, { bold: e.target.checked })} /> Negrito
+        </label>
+        <label className="chk">
+          <input type="checkbox" checked={c.italic} onChange={(e) => useStore.getState().patchClip('text', c.id, { italic: e.target.checked })} /> Itálico
+        </label>
+      </div>
+      <label className="chk">
+        <input type="checkbox" checked={c.bg} onChange={(e) => useStore.getState().patchClip('text', c.id, { bg: e.target.checked })} /> Fundo
+      </label>
+      {c.bg && (
+        <div className="btnrow">
+          <label className="field"><span>Cor do fundo</span>
+            <input type="color" value={c.bgColor} onChange={(e) => useStore.getState().patchClip('text', c.id, { bgColor: e.target.value })} />
+          </label>
+          <Row label={`Opacidade: ${c.bgAlpha.toFixed(2)}`}>
+            <input type="range" min={0} max={1} step={0.05} value={c.bgAlpha}
+              onChange={(e) => useStore.getState().patchClip('text', c.id, { bgAlpha: +e.target.value }, false)} />
+          </Row>
+        </div>
+      )}
+      <h4>Animação</h4>
+      <label className="field"><span>Entrada</span>
+        <select value={c.animIn || 'fade'} onChange={(e) => useStore.getState().patchClip('text', c.id, { animIn: e.target.value } as any)}>
+          <option value="fade">Fade</option>
+          <option value="slide">Deslizar de baixo</option>
+          <option value="pop">Pop (saltar)</option>
+        </select>
+      </label>
+      <label className="field"><span>Saída</span>
+        <select value={c.animOut || 'fade'} onChange={(e) => useStore.getState().patchClip('text', c.id, { animOut: e.target.value } as any)}>
+          <option value="fade">Fade</option>
+          <option value="slide">Deslizar para cima</option>
+        </select>
+      </label>
+      <Row label={`Posição X: ${Math.round(c.x * 100)}%`}>
+        <input type="range" min={0.1} max={0.9} step={0.01} value={c.x}
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { x: +e.target.value }, false)} />
+      </Row>
+      <Row label={`Posição Y: ${Math.round(c.y * 100)}%`}>
+        <input type="range" min={0.05} max={0.95} step={0.01} value={c.y}
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { y: +e.target.value }, false)} />
+      </Row>
+      <Row label={`Fade entrada: ${c.fadeIn.toFixed(1)}s`}>
+        <input type="range" min={0} max={2} step={0.1} value={c.fadeIn}
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { fadeIn: +e.target.value }, false)} />
+      </Row>
+      <Row label={`Fade saída: ${c.fadeOut.toFixed(1)}s`}>
+        <input type="range" min={0} max={2} step={0.1} value={c.fadeOut}
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { fadeOut: +e.target.value }, false)} />
+      </Row>
+    </div>
+  )
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {children}
+    </label>
+  )
+}

@@ -1,0 +1,51 @@
+"""VibeCut — API de renderização: iniciar trabalho, progresso, descarregar MP4."""
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from ..core.ffmpeg_render import JOBS, start_job, _timeline_total
+from .media import resolve_asset
+
+router = APIRouter()
+
+
+class RenderIn(BaseModel):
+    timeline: dict
+    settings: dict = {}
+
+
+@router.post("")
+def begin_render(body: RenderIn):
+    tl = body.timeline
+    # resolver srcPath a partir dos assets registados (originais nunca alterados)
+    for c in tl.get("video", []) + tl.get("audio", []):
+        _, path = resolve_asset(c["assetId"])
+        c["srcPath"] = str(path)
+        c.setdefault("hasAudio", True)
+    if not any([tl.get("video"), tl.get("audio"), tl.get("text")]):
+        raise HTTPException(400, "linha do tempo vazia")
+    if not tl.get("video"):
+        raise HTTPException(400, "a exportação MP4 precisa de pelo menos um clip de vídeo")
+    job_id = start_job(tl, body.settings)
+    return {"jobId": job_id, "total": _timeline_total(tl)}
+
+
+@router.get("/{job_id}")
+def job_status(job_id: str):
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "trabalho não encontrado")
+    return {k: v for k, v in job.items() if k not in ("file", "pid")}
+
+
+@router.get("/{job_id}/file")
+def job_file(job_id: str):
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "trabalho não encontrado")
+    if job.get("status") != "concluido":
+        raise HTTPException(409, "renderização ainda em curso")
+    return FileResponse(Path(job["file"]), media_type="video/mp4",
+                        filename=f"vibecut_{job_id}.mp4")

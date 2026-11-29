@@ -1,0 +1,11 @@
+node_modules/
+backend/media/*
+!backend/media/.gitkeep
+backend/renders/*
+!backend/renders/.gitkeep
+backend/proxies/*
+!backend/proxies/.gitkeep
+backend/projects/*
+!backend/projects/.gitkeep
+backend/.env
+*.log

@@ -1,0 +1,97 @@
+# ✂ VibeCut — Editor de Vídeo estilo CapCut
+
+Editor de vídeo completo que corre **no teu computador** (Mac, Windows ou Linux)
+e também **no telemóvel** (Android/iPhone via navegador, no mesmo Wi-Fi).
+
+- Interface web moderna (React + TypeScript), tema escuro
+- Renderização final profissional com **FFmpeg** (MP4 H.264 + AAC)
+- **Os ficheiros originais nunca são alterados** — tudo é não-destrutivo
+
+---
+
+## 🚀 Instalação (Windows)
+
+1. Instala **Python 3.11+** — https://www.python.org/downloads/
+   (no instalador, marca ✅ "Add Python to PATH")
+2. Instala **Node.js 18+** (só se quiseres modificar o frontend — a app já vem compilada) — https://nodejs.org
+3. Instala **FFmpeg**:
+   - Windows: descarrega de https://www.gyan.dev/ffmpeg/builds/ (build "full") e
+     extrai; adiciona a pasta `bin` ao PATH
+   - Mac: `brew install ffmpeg`  ·  Linux: `sudo apt install ffmpeg`
+4. Num terminal, dentro da pasta `vibecut/backend`:
+
+```bash
+pip install -r requirements.txt
+python run.py
+```
+
+5. O navegador abre em **http://localhost:8557** — pronto a usar! 🎉
+
+## 📱 Usar no telemóvel (Android / iPhone)
+
+1. O computador e o telemóvel têm de estar na **mesma rede Wi-Fi**
+2. No computador descobre o IP (Windows: `ipconfig` → IPv4; Mac: `ifconfig | grep inet`)
+3. No navegador do telemóvel abre: `http://IP-DO-PC:8557` (ex.: `http://192.168.1.50:8557`)
+4. A interface adapta-se ao ecrã: pré-visualização em cima, linha do tempo em baixo,
+   botões de toque grandes.
+
+## ✨ O que já funciona (MVP + extras)
+
+| Área | Funcionalidades |
+|---|---|
+| **Mídia** | Importar vídeos/fotos/áudio (arrastar ou toque), miniaturas, biblioteca com filtros |
+| **Linha do tempo** | Trilhas de vídeo, áudio e texto · arrastar, cortar bordas, dividir (✂), duplicar, apagar |
+| **Velocidade** | 0.25× a 4× (vídeo e áudio) |
+| **Volume** | Volume por clip, silenciar, fades de áudio |
+| **🎞 Filtros de cinema** | Cinema, Teal & Orange, Vintage, P&B, Noir, Vívido, Frio, Quente, Desbotado + brilho/contraste/saturação/matiz manuais |
+| **🌀 Animações (motion graphics)** | Entrada/saída de vídeo: fade, zoom, deslizar (4 direções) · texto: fade, deslizar, pop |
+| **⇋ Transições** | 19 tipos: crossfade, fade a preto, dissolve, wipe (4), deslizar (4), círculo, radial, pixelizar, smooth (4) |
+| **🅣 Texto/legendas** | Fontes (Montserrat incluída + do sistema), cores, fundo, estilos rápidos (Cinema, Pop, Barra, Elegante, Destaque), posição livre |
+| **Proporções** | 16:9 (YouTube), 9:16 (Reels/TikTok), 1:1, 4:5 (Instagram) |
+| **Exportar** | MP4 H.264 até **4K**, qualidade alta/média/leve, com **barra de progresso**, áudio normalizado a -14 LUFS |
+| **💾 Projetos** | Guardar/abrir em JSON, autosave contínuo, desfazer/refazer (Ctrl+Z / Ctrl+Y) |
+| **✨ Assistente IA** | Ligar ao **Claude, ChatGPT, Groq, OpenRouter, Gemini** para ideias, roteiros, legendas, traduções — e usar a resposta como texto no vídeo |
+
+### Atalhos de teclado
+`Espaço` reproduzir/pausar · `S` dividir · `D` duplicar · `Del` apagar · `←/→` mover frame (`Shift` = 1s) · `Ctrl+Z/Y` desfazer/refazer
+
+## 🤖 Configurar as chaves de IA (opcional)
+
+Copia `backend/.env.example` para `backend/.env` e cola a tua chave:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+OPENAI_API_KEY=sk-...
+```
+
+As chaves ficam só no teu computador. Sem chaves, tudo o resto funciona offline.
+
+## 🗺 Roadmap (próximos passos)
+
+1. ✅ MVP — import, timeline, trim/split, texto, velocidade, filtros, animações, transições, export MP4
+2. ⏳ Estabilização (FFmpeg vidstab) com força baixa/média/alta
+3. ⏳ LUTs `.cube` importáveis + presets avançados
+4. ⏳ Legendas automáticas (faster-whisper: PT-PT, NL, EN) + tradução IA + export .srt
+5. ⏳ Biblioteca de efeitos sonoros (pasta `sfx/`) + ducking automático
+6. ⏳ Suavização de pele (MediaPipe) natural
+7. ⏳ Proxy low-res para pré-visualização fluida de 4K
+
+## ❗ Resolução de problemas
+
+- **"ffmpeg não encontrado"** — instala o FFmpeg e reinicia o terminal (passo 3)
+- **O telemóvel não abre** — confirma o mesmo Wi-Fi e o IP correto; firewall do PC pode estar a bloquear a porta 8557
+- **Fonte não aparece na exportação** — copia o `.ttf` da fonte para `backend/fonts/` (a Montserrat já lá está)
+- **Render lento em 4K** — exporta primeiro em 1080p para testar; 4K é pesado em qualquer computador
+
+## 📁 Estrutura
+
+```
+vibecut/
+├─ backend/          # FastAPI + FFmpeg (corre com python run.py)
+│  ├─ app/           # API + motor de render
+│  ├─ fonts/         # Montserrat (para texto/legendas exportadas)
+│  ├─ media/         # os teus ficheiros importados (originais intactos)
+│  ├─ renders/       # MP4 exportados
+│  └─ projects/      # projetos JSON + autosave
+└─ frontend/         # React + TypeScript (dist/ já compilada)
+```

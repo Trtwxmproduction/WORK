@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react'
+import { useStore } from './store'
+import { api } from './api'
+import { Timeline, emptyTimeline } from './types'
+import MediaLibrary from './components/MediaLibrary'
+import Preview from './components/Preview'
+import TimelineView from './components/Timeline'
+import Inspector from './components/Inspector'
+import ExportDialog from './components/ExportDialog'
+import AIModal from './components/AIModal'
+
+export default function App() {
+  const [showExport, setShowExport] = useState(false)
+  const [showAI, setShowAI] = useState(false)
+  const [panel, setPanel] = useState<'media' | 'props'>('media')
+  const [projName, setProjName] = useState('sem-nome')
+  const toast = useStore((s) => s.toast)
+  const loading = useStore((s) => s.loading)
+  const tl = useStore((s) => s.tl)
+
+  // arranque: carregar mídia + autosave do servidor
+  useEffect(() => {
+    useStore.getState().loadAssets()
+    api.loadProject('_autosave')
+      .then((p) => {
+        if (p?.timeline && confirm('Restaurar o último projeto guardado?')) {
+          useStore.getState().loadTimeline(p.timeline)
+        }
+      })
+      .catch(() => {})
+  }, [])
+
+  // autosave (localStorage + backend) com debounce
+  useEffect(() => {
+    const h = setTimeout(() => {
+      try { localStorage.setItem('vibecut.autosave', JSON.stringify({ timeline: tl })) } catch { /* ignora */ }
+      api.saveProject('_autosave', { timeline: tl }).catch(() => {})
+    }, 900)
+    return () => clearTimeout(h)
+  }, [tl])
+
+  // atalhos de teclado
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const st = useStore.getState()
+      if (e.code === 'Space') { e.preventDefault(); st.setPlaying(!st.playing) }
+      if (e.key === 's' || e.key === 'S') st.splitAt()
+      if (e.key === 'd' || e.key === 'D') { if (st.sel) st.duplicateClip(st.sel.kind, st.sel.id) }
+      if (e.key === 'Delete' || e.key === 'Backspace') { if (st.sel) st.removeClip(st.sel.kind, st.sel.id) }
+      if (e.ctrlKey && e.key === 'z') { e.preventDefault(); st.undo() }
+      if (e.ctrlKey && (e.key === 'y' || (e.shiftKey && e.key === 'Z'))) { e.preventDefault(); st.redo() }
+      if (e.key === 'ArrowRight') st.setPlayhead(st.playhead + (e.shiftKey ? 1 : 0.1))
+      if (e.key === 'ArrowLeft') st.setPlayhead(Math.max(0, st.playhead - (e.shiftKey ? 1 : 0.1)))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const saveAs = async () => {
+    const name = prompt('Nome do projeto:', projName)
+    if (!name) return
+    setProjName(name)
+    await api.saveProject(name, { timeline: useStore.getState().tl })
+    useStore.getState().setToast(`Projeto "${name}" guardado`)
+  }
+
+  const openProj = async () => {
+    const list = await api.listProjects().catch(() => [])
+    const name = prompt('Projetos: ' + (list.join(', ') || '(nenhum)') + '\nNome para abrir:', list[list.length - 1] || '')
+    if (!name) return
+    try {
+      const p = await api.loadProject(name)
+      useStore.getState().loadTimeline(p.timeline as Timeline)
+      useStore.getState().setToast(`Projeto "${name}" aberto`)
+    } catch (e: any) {
+      useStore.getState().setToast('Erro: ' + (e.message || e))
+    }
+  }
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="logo">✂ VibeCut</div>
+        <div className="actions">
+          <button className="btn" onClick={() => setShowAI(true)}>✨ IA</button>
+          <button className="btn" onClick={saveAs}>💾 Guardar</button>
+          <button className="btn" onClick={openProj}>📂 Abrir</button>
+          <button className="btn primary" onClick={() => setShowExport(true)}>⬇ Exportar</button>
+        </div>
+      </header>
+
+      <main className="workspace">
+        <aside className={`left ${panel === 'media' ? 'open' : ''}`}>
+          <MediaLibrary />
+        </aside>
+
+        <section className="center">
+          <Preview />
+        </section>
+
+        <aside className={`right ${panel === 'props' ? 'open' : ''}`}>
+          <Inspector />
+        </aside>
+      </main>
+
+      <TimelineView />
+
+      {/* barra só em telemóvel */}
+      <nav className="mobile-tabs">
+        <button className={panel === 'media' ? 'active' : ''} onClick={() => setPanel('media')}>📼 Mídia</button>
+        <button onClick={() => useStore.getState().addTextClip()}>🅣 Texto</button>
+        <button className={panel === 'props' ? 'active' : ''} onClick={() => setPanel('props')}>🎛 Ajustes</button>
+      </nav>
+
+      {loading && <div className="spinner">⏳</div>}
+      {toast && <div className="toast" onClick={() => useStore.getState().setToast('')}>{toast}</div>}
+      {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
+      {showAI && <AIModal onClose={() => setShowAI(false)} />}
+      <div className="version">{tl.video.length + tl.audio.length + tl.text.length} clips · VibeCut MVP 0.1</div>
+    </div>
+  )
+}
+
+export { emptyTimeline }

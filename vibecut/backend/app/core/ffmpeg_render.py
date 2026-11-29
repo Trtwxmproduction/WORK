@@ -1,0 +1,375 @@
+"""VibeCut — motor de render: timeline JSON → FFmpeg filter_complex → MP4 H.264.
+
+Não destrutivo: lê os originais e escreve sempre em backend/renders/<id>.mp4.
+"""
+import re
+import subprocess
+import threading
+import uuid
+from pathlib import Path
+
+from ..core.paths import RENDER_DIR
+
+FFMPEG = "ffmpeg"
+
+# Transições suportadas (nomes do filtro xfade do FFmpeg)
+XFADES = {
+    "fade", "fadeblack", "wipeleft", "wiperight", "wipeup", "wipedown",
+    "slideleft", "slideright", "slideup", "slidedown",
+    "circleopen", "circleclose", "dissolve", "pixelize", "radial",
+    "smoothleft", "smoothright", "smoothup", "smoothdown",
+}
+
+# ---------------------------------------------------------------------------
+# Estado dos trabalhos de render (em memória)
+# ---------------------------------------------------------------------------
+JOBS: dict = {}
+_LOCK = threading.Lock()
+
+
+def _set(job_id, **kw):
+    with _LOCK:
+        JOBS[job_id].update(kw)
+
+
+# ---------------------------------------------------------------------------
+# Utilidades
+# ---------------------------------------------------------------------------
+def target_size(aspect: str, res: str) -> tuple[int, int]:
+    long_side = {"720": 720, "1080": 1080, "1440": 1440, "2160": 2160}[res]
+    if aspect == "16:9":
+        return (round(long_side * 16 / 9 / 2) * 2, long_side)
+    if aspect == "9:16":
+        return (long_side, round(long_side * 16 / 9 / 2) * 2)
+    if aspect == "1:1":
+        return (long_side, long_side)
+    if aspect == "4:5":
+        return (round(long_side * 4 / 5 / 2) * 2, long_side)
+    return (1280, 720)
+
+
+def esc_drawtext(s: str) -> str:
+    return (s.replace("\\", "\\\\").replace(":", "\\:")
+             .replace("'", "\u2019").replace("%", "\\%")
+             .replace(",", "\\,").replace(";", "\\;"))
+
+
+def atempo_chain(speed: float) -> str:
+    """atempo aceita 0.5..2 por passo → encadeia para cobrir 0.25..4."""
+    parts, s = [], speed
+    while s > 2.0:
+        parts.append("atempo=2.0"); s /= 2.0
+    while s < 0.5:
+        parts.append("atempo=0.5"); s *= 2.0
+    if abs(s - 1.0) > 1e-3:
+        parts.append(f"atempo={s:.4f}")
+    return ",".join(parts)
+
+
+def hex_color(c: str) -> str:
+    c = (c or "#ffffff").lstrip("#")
+    if len(c) == 3:
+        c = "".join(ch * 2 for ch in c)
+    return "0x" + c
+
+
+def resolve_font(tc: dict) -> str:
+    """Devolve o parâmetro de fonte para drawtext.
+
+    1º Tenta fontfile= em backend/fonts/ (multi-plataforma, sem fontconfig).
+    2º Caso contrário usa padrão fontconfig (Windows/Mac com FFmpeg normal).
+    """
+    fam = (tc.get("font") or "Sans").replace("'", "").replace(":", "").replace("\\", "")
+    bold, italic = bool(tc.get("bold")), bool(tc.get("italic"))
+    fonts_dir = Path(__file__).resolve().parents[1] / "fonts"
+    cands: list[Path] = []
+    if fonts_dir.exists():
+        cands = list(fonts_dir.glob("*.ttf")) + list(fonts_dir.glob("*.otf"))
+    if cands:
+        def score(p: Path):
+            n = p.stem.lower()
+            s = 0
+            if fam.lower().split()[0] in n:
+                s += 4
+            if bold and "bold" in n:
+                s += 2
+            if not bold and "bold" not in n:
+                s += 1
+            if italic and ("italic" in n or "oblique" in n):
+                s += 1
+            if not italic and "italic" not in n and "oblique" not in n:
+                s += 1
+            return s
+        best = max(cands, key=score)
+        fp = str(best.resolve()).replace("\\", "/").replace(":", "\\:")
+        return f"fontfile='{fp}'"
+    # fallback fontconfig (o ':' do padrão tem de estar escapado)
+    if bold and italic:
+        pat = f"{fam}\\:style=Bold Italic"
+    elif bold:
+        pat = f"{fam}\\:style=Bold"
+    elif italic:
+        pat = f"{fam}\\:style=Italic"
+    else:
+        pat = fam
+    return f"font='{pat}'"
+
+
+def _audio_chain(c: dict, idx: int) -> str:
+    """Cadeia de filtro para a parte de áudio de um clip (vídeo ou trilha)."""
+    speed = max(0.25, min(4.0, float(c.get("speed", 1.0))))
+    src_len = float(c["dur"]) * speed
+    fc = (f"[{idx}:a]atrim=start={float(c.get('srcIn', 0)):.3f}:"
+          f"end={float(c.get('srcIn', 0)) + src_len:.3f},"
+          f"asetpts=PTS-STARTPTS")
+    at = atempo_chain(speed)
+    if at:
+        fc += "," + at
+    fc += f",volume={float(c.get('volume', 1.0)):.3f}"
+    fi, fo = float(c.get("fadeIn", 0) or 0), float(c.get("fadeOut", 0) or 0)
+    if fi > 0:
+        fc += f",afade=t=in:st=0:d={fi:.2f}"
+    if fo > 0:
+        fc += f",afade=t=out:st={max(0, float(c['dur']) - fo):.2f}:d={fo:.2f}"
+    return fc
+
+
+# ---------------------------------------------------------------------------
+# Construção do comando
+# ---------------------------------------------------------------------------
+def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
+    W, H = target_size(tl.get("aspect", "16:9"), settings.get("resolution", "1080"))
+    fps = int(tl.get("fps", 30))
+    v_clips = tl.get("video", []) or []
+    a_clips = tl.get("audio", []) or []
+    t_clips = tl.get("text", []) or []
+
+    cmd = [FFMPEG, "-y", "-v", "warning", "-progress", "pipe:1", "-nostats"]
+
+    fc_parts: list[str] = []
+    alabels: list[str] = []   # labels [caN] prontos para o amix
+    n_in = 0
+    vmap = amap = None
+
+    # ---------- entradas + vídeo ----------
+    v_norm_labels = []
+    for i, c in enumerate(v_clips):
+        cmd += ["-i", c["srcPath"]]
+        idx = n_in; n_in += 1
+        c["_inIdx"] = idx
+        speed = max(0.25, min(4.0, float(c.get("speed", 1.0))))
+        src_len = float(c["dur"]) * speed
+        fc = (f"[{idx}:v]trim=start={float(c.get('srcIn', 0)):.3f}:"
+              f"end={float(c.get('srcIn', 0)) + src_len:.3f},"
+              f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={fps},")
+        if c.get("fit", "cover") == "contain":
+            fc += (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
+                   f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,")
+        else:
+            fc += f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+        fc += "setsar=1,format=yuv420p"
+        fi, fo = float(c.get("fadeIn", 0) or 0), float(c.get("fadeOut", 0) or 0)
+        if fi > 0:
+            fc += f",fade=t=in:st=0:d={fi:.2f}"
+        if fo > 0:
+            fc += f",fade=t=out:st={max(0, float(c['dur']) - fo):.2f}:d={fo:.2f}"
+
+        # ---- filtros de cor (presets + manuais, iguais à preview) ----
+        fl = c.get("filters") or {}
+        eqs = []
+        if fl.get("brightness"):
+            eqs.append(f"brightness={float(fl['brightness']):.3f}")
+        if fl.get("contrast") is not None and float(fl["contrast"]) != 1:
+            eqs.append(f"contrast={float(fl['contrast']):.3f}")
+        if fl.get("saturation") is not None and float(fl["saturation"]) != 1:
+            eqs.append(f"saturation={float(fl['saturation']):.3f}")
+        if eqs:
+            fc += ",eq=" + ":".join(eqs)
+        if fl.get("hue"):
+            fc += f",hue=h={int(fl['hue'])}"
+        if fl.get("sepia"):
+            s = float(fl["sepia"])
+            fc += (",colorchannelmixer="
+                   f"rr={1 - s + 0.393 * s:.3f}:rg={0.769 * s:.3f}:rb={0.189 * s:.3f},"
+                   f"gr={0.349 * s:.3f}:gg={1 - s + 0.686 * s:.3f}:gb={0.168 * s:.3f},"
+                   f"br={0.272 * s:.3f}:bg={0.534 * s:.3f}:bb={1 - s + 0.131 * s:.3f}")
+
+        # ---- animações de entrada/saída (motion graphics) ----
+        # zoom usa zoompan (o crop só avalia t em x/y); deslizar usa crop x/y
+        ai = c.get("animIn") or "none"
+        ao = c.get("animOut") or "none"
+        ad = max(0.1, float(c.get("animDur", 0.6) or 0.6))
+        n_frames = max(1, int(float(c["dur"]) * fps))
+        adf = max(1, int(ad * fps))
+        if ai == "zoom":
+            fc += (f",zoompan=z='max(1.25-0.25*in/{adf},1.0)'")
+            fc += f":x='iw/2-(iw/zoom)/2':y='ih/2-(ih/zoom)/2':d=1:s={W}x{H}:fps={fps}"
+        elif ai in ("slide-left", "slide-right", "slide-up", "slide-down"):
+            if ai == "slide-left":
+                pos = f"x='(iw-ow)*(1-min(t/{ad},1))':y='(ih-oh)/2'"
+            elif ai == "slide-right":
+                pos = f"x='(iw-ow)*min(t/{ad},1)':y='(ih-oh)/2'"
+            elif ai == "slide-up":
+                pos = f"x='(iw-ow)/2':y='(ih-oh)*(1-min(t/{ad},1))'"
+            else:
+                pos = f"x='(iw-ow)/2':y='(ih-oh)*min(t/{ad},1)'"
+            fc += f",crop=w='iw*0.82':h='ih*0.82':{pos},scale={W}:{H}"
+        elif ai == "fade" and fi <= 0:
+            fc += f",fade=t=in:st=0:d={ad:.2f}"
+        if ao == "zoom":
+            fc += (f",zoompan=z='min(1.25,max(1.0,1.0+0.25*(in-{n_frames - adf})/{adf}))'")
+            fc += f":x='iw/2-(iw/zoom)/2':y='ih/2-(ih/zoom)/2':d=1:s={W}x{H}:fps={fps}"
+        elif ao == "fade" and fo <= 0:
+            fc += f",fade=t=out:st={max(0, float(c['dur']) - ad):.2f}:d={ad:.2f}"
+
+        lbl = f"[vn{i}]"
+        fc_parts.append(fc + lbl)
+        v_norm_labels.append(lbl)
+
+        # áudio embutido do clip de vídeo
+        if not c.get("muted") and c.get("hasAudio", True):
+            a_chain = _audio_chain(c, idx)
+            ms = int(max(0, float(c["start"])) * 1000)
+            lbla = f"[ca{len(alabels)}]"
+            fc_parts.append(f"{a_chain},adelay={ms}:all=1{lbla}")
+            alabels.append(lbla)
+
+    # ---------- trilha de áudio ----------
+    for c in a_clips:
+        cmd += ["-i", c["srcPath"]]
+        idx = n_in; n_in += 1
+        a_chain = _audio_chain(c, idx)
+        ms = int(max(0, float(c["start"])) * 1000)
+        lbla = f"[ca{len(alabels)}]"
+        fc_parts.append(f"{a_chain},adelay={ms}:all=1{lbla}")
+        alabels.append(lbla)
+
+    # ---------- xfade/concat entre clips de vídeo ----------
+    if v_clips:
+        cur = v_norm_labels[0]
+        offset_acc = float(v_clips[0]["dur"])
+        for i in range(1, len(v_norm_labels)):
+            tr = v_clips[i - 1].get("transition") or {}
+            ttype = str(tr.get("type", "none"))
+            if ttype == "cross":
+                ttype = "fade"  # compatibilidade
+            td = float(tr.get("dur", 0) or 0) if ttype in XFADES else 0.0
+            td = min(td, float(v_clips[i - 1]["dur"]) / 2, float(v_clips[i]["dur"]) / 2)
+            if td > 0.01:
+                lbl = f"[xv{i}]"
+                fc_parts.append(
+                    f"{cur}{v_norm_labels[i]}xfade=transition={ttype}:"
+                    f"duration={td:.2f}:offset={max(0.0, offset_acc - td):.3f}{lbl}")
+                cur = lbl
+            else:
+                lbl = f"[xc{i}]"
+                fc_parts.append(f"{cur}{v_norm_labels[i]}concat=n=2:v=1:a=0{lbl}")
+                cur = lbl
+            offset_acc += float(v_clips[i]["dur"]) - (td if td > 0.01 else 0)
+
+        # ---------- textos ----------
+        for j, tc in enumerate(t_clips):
+            size = max(10, int(float(tc.get("size", 64)) * H / 720))
+            col = hex_color(tc.get("color", "#ffffff"))
+            style = f"fontsize={size}:fontcolor={col}:{resolve_font(tc)}"
+            if tc.get("bg"):
+                bg = hex_color(tc.get("bgColor", "#000000"))
+                alpha = float(tc.get("bgAlpha", 0.5))
+                style += f":box=1:boxcolor={bg}@{alpha:.2f}:boxborderw={max(8, size // 4)}"
+            x = f"(w-text_w)*{float(tc.get('x', 0.5)):.3f}"
+            y_base = f"(h-text_h)*{float(tc.get('y', 0.8)):.3f}"
+            en = (f"between(t,{float(tc['start']):.2f},"
+                  f"{float(tc['start']) + float(tc['dur']):.2f})")
+            raw_lines = str(tc.get("text", "")).split("\n")
+            if len(raw_lines) > 1:
+                lh = int(size * 1.25)
+                for k, line in enumerate(raw_lines):
+                    y = f"{y_base}+{k}*{lh}" if k else y_base
+                    lbl = f"[tx{j}k{k}]"
+                    fc_parts.append(
+                        f"{cur}drawtext=text='{esc_drawtext(line)}':{style}"
+                        f":x={x}:y={y}:enable='{en}'{lbl}")
+                    cur = lbl
+            else:
+                lbl = f"[tx{j}]"
+                fc_parts.append(
+                    f"{cur}drawtext=text='{esc_drawtext(raw_lines[0])}':{style}"
+                    f":x={x}:y={y_base}:enable='{en}'{lbl}")
+                cur = lbl
+
+        fc_parts.append(f"{cur}format=yuv420p[vout]")
+        vmap = "[vout]"
+
+    # ---------- mix de áudio ----------
+    if alabels:
+        mix_ins = "".join(alabels)
+        total = _timeline_total(tl)
+        fc_parts.append(
+            f"{mix_ins}amix=inputs={len(alabels)}:duration=longest:normalize=0,"
+            f"apad=whole_dur={total:.3f},loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+        amap = "[aout]"
+
+    if not fc_parts:
+        raise ValueError("linha do tempo vazia — nada para renderizar")
+
+    cmd += ["-filter_complex", ";".join(fc_parts)]
+    if vmap:
+        cmd += ["-map", vmap]
+    if amap:
+        cmd += ["-map", amap]
+    cmd += ["-t", f"{_timeline_total(tl):.3f}"]
+    if vmap:
+        crf = {"alta": "17", "media": "20", "leve": "23"}.get(settings.get("quality", "media"), "20")
+        cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", crf,
+                "-pix_fmt", "yuv420p", "-r", str(fps)]
+    if amap:
+        cmd += ["-c:a", "aac", "-b:a", "192k"]
+    if not amap:
+        cmd += ["-an"]
+    cmd += ["-movflags", "+faststart", str(out_path)]
+    return cmd
+
+
+def _timeline_total(tl: dict) -> float:
+    ends = [float(c["start"]) + float(c["dur"]) for c in tl.get("video", [])]
+    ends += [float(c["start"]) + float(c["dur"]) for c in tl.get("audio", [])]
+    ends += [float(c["start"]) + float(c["dur"]) for c in tl.get("text", [])]
+    return max(ends + [1.0])
+
+
+# ---------------------------------------------------------------------------
+# Execução com progresso
+# ---------------------------------------------------------------------------
+def _run_job(job_id: str, cmd: list[str], out_path: Path, total: float):
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+        _set(job_id, status="a_renderizar", pid=proc.pid)
+        for line in proc.stdout:
+            m = re.match(r"out_time_ms=(\d+)", line.strip())
+            if m and total > 0:
+                secs = int(m.group(1)) / 1_000_000
+                _set(job_id, progress=min(0.99, secs / total))
+        rc = proc.wait()
+        err = proc.stderr.read() if proc.stderr else ""
+        if rc == 0 and out_path.exists():
+            _set(job_id, status="concluido", progress=1.0,
+                 url=f"/api/render/{job_id}/file", filesize=out_path.stat().st_size)
+        else:
+            tail = "\n".join(err.strip().splitlines()[-8:])
+            _set(job_id, status="erro", error=tail or f"ffmpeg saiu com código {rc}")
+    except Exception as e:
+        _set(job_id, status="erro", error=str(e))
+
+
+def start_job(tl: dict, settings: dict) -> str:
+    job_id = uuid.uuid4().hex[:12]
+    out_path = RENDER_DIR / f"{job_id}.mp4"
+    cmd = build_command(tl, settings, out_path)
+    total = _timeline_total(tl)
+    with _LOCK:
+        JOBS[job_id] = {"id": job_id, "status": "a_iniciar", "progress": 0.0,
+                        "url": None, "error": None, "file": str(out_path)}
+    threading.Thread(target=_run_job, args=(job_id, cmd, out_path, total),
+                     daemon=True).start()
+    return job_id
