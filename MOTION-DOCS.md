@@ -93,3 +93,11 @@ Estúdio de cor dedicado, num painel próprio (botão 🎨 Color Studio; no tele
 - Preview e exportação usam o mesmo código (paridade); a qualidade máxima aplica-se só na exportação
 - Ajustes locais por máscara de rosto/sujeito/fundo não são suportados por este motor — os efeitos aplicam-se ao clipe inteiro
 - LUTs 1D não são suportadas; apenas .cube 3D
+
+
+## 🎯 Ferramentas de análise de cor (novidade)
+
+Dentro do Color Studio, por baixo da pré-visualização:
+
+- **Histograma R·G·B + luminância** atualizado a cada ajuste, para ver onde estão as cores e a exposição
+- **WB automático**: toque em 🎯 WB automático e depois numa zona neutra (cinza/branco com detalhe) da imagem — o editor calcula a correção de temperatura e tint e aplica-a ao clipe. Zonas pretas/brancas puras são rejeitadas com aviso.

@@ -202,7 +202,32 @@ function gradeWarnings(g){
  if((g.bw||0)>=1&&(g.sat||0)!==0)w.push('Preto e branco ativo: a saturação não tem efeito');
  return w;
 }
-var API={defGrade:defGrade,isActive:isActive,processImageData:processImageData,drawProcessed:drawProcessed,parseCube:parseCube,applyLUT:function(img,lut){var d=img.data,i;for(i=0;i<d.length;i+=4){var c=lutIdx(lut,d[i],d[i+1],d[i+2]);d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2]}},builtInPresets:BUILT,customPresets:customPresets,saveCustom:saveCustom,deleteCustom:deleteCustom,renameCustom:renameCustom,duplicateCustom:duplicateCustom,gradeWarnings:gradeWarnings,hex2rgb:hex2rgb};
+/* ---------- análise: histograma RGB+luma e auto balanço de brancos ---------- */
+function histogram(cv){
+ var cx=cv.getContext('2d'),w=cv.width,h=cv.height,im;
+ try{im=cx.getImageData(0,0,w,h)}catch(e){return null}
+ var d=im.data,r=new Array(256).fill(0),g=new Array(256).fill(0),b=new Array(256).fill(0),l=new Array(256).fill(0),i;
+ for(i=0;i<d.length;i+=4){r[d[i]]++;g[d[i+1]]++;b[d[i+2]]++;l[Math.round(.299*d[i]+.587*d[i+1]+.114*d[i+2])]++}
+ return{r:r,g:g,b:b,l:l};
+}
+function autoWBFromCanvas(cv,x,y,patch){
+ patch=patch||14;
+ var cx=cv.getContext('2d'),w=cv.width,h=cv.height;
+ x=Math.round(Math.max(0,Math.min(w-1,x)));y=Math.round(Math.max(0,Math.min(h-1,y)));
+ var x0=Math.max(0,x-patch),y0=Math.max(0,y-patch),x1=Math.min(w,x+patch),y1=Math.min(h,y+patch);
+ var im;
+ try{im=cx.getImageData(x0,y0,x1-x0,y1-y0)}catch(e){return null}
+ var d=im.data,n=0,sr=0,sg=0,sb=0,i;
+ for(i=0;i<d.length;i+=4){sr+=d[i];sg+=d[i+1];sb+=d[i+2];n++}
+ sr/=n;sg/=n;sb/=n;
+ var lum=(sr+sg+sb)/3;
+ if(lum<18||lum>238)return null;
+ var temp=Math.round(clamp2(-(sr-sb)/255*1.6,-1,1)*100)/100;
+ var tint=Math.round(clamp2(-((sg*2)-(sr+sb))/255*1.2,-1,1)*100)/100;
+ return{temp:temp,tint:tint,avg:[Math.round(sr),Math.round(sg),Math.round(sb)]};
+}
+function clamp2(v,a,b){return Math.max(a,Math.min(b,v))}
+var API={defGrade:defGrade,isActive:isActive,processImageData:processImageData,drawProcessed:drawProcessed,parseCube:parseCube,applyLUT:function(img,lut){var d=img.data,i;for(i=0;i<d.length;i+=4){var c=lutIdx(lut,d[i],d[i+1],d[i+2]);d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2]}},builtInPresets:BUILT,customPresets:customPresets,saveCustom:saveCustom,deleteCustom:deleteCustom,renameCustom:renameCustom,duplicateCustom:duplicateCustom,gradeWarnings:gradeWarnings,hex2rgb:hex2rgb,histogram:histogram,autoWBFromCanvas:autoWBFromCanvas};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 if(typeof globalThis!=='undefined')globalThis.VCS=API;
 })();
