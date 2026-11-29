@@ -84,7 +84,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="logo"><img src="/logo.png" alt="VibeCut AI" className="logo-mark" /> VibeCut <span className="logo-ai">AI</span></div>
+        <div className="logo"><img src="/logo.png" alt="VibeCut AI" className="logo-mark" /> VIBECUT <span className="logo-ai">BY TRTWXM</span></div>
         <div className="actions">
           <button className="btn" onClick={() => setShowAI(true)}>✨ IA</button>
           <button className="btn" onClick={() => setShowTpl(true)}>🪄 Templates</button>
