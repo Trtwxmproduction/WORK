@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from ..core import analyze, speech
 from ..core.ai_edit import apply_operations, parse_command
-from .ai import DEFAULT_MODELS, _post
+from .ai import DEFAULT_MODELS, _load_env, _post
 from .media import resolve_asset
 
 router = APIRouter()
@@ -58,12 +58,13 @@ PROVIDERS = ["anthropic", "openai", "groq", "openrouter", "gemini"]
 def llm_ops(instruction: str) -> list[dict] | None:
     """Converte instrução em operações via LLM (se houver chave). None = fallback local."""
     prompt = f"Instrução: {instruction}\nDevolve só o array JSON."
+    env = {**os.environ, **_load_env()}
     for provider in PROVIDERS:
-        key = os.environ.get({"anthropic": "ANTHROPIC_API_KEY",
-                              "openai": "OPENAI_API_KEY",
-                              "groq": "GROQ_API_KEY",
-                              "openrouter": "OPENROUTER_API_KEY",
-                              "gemini": "GEMINI_API_KEY"}[provider]) or ""
+        key = env.get({"anthropic": "ANTHROPIC_API_KEY",
+                       "openai": "OPENAI_API_KEY",
+                       "groq": "GROQ_API_KEY",
+                       "openrouter": "OPENROUTER_API_KEY",
+                       "gemini": "GEMINI_API_KEY"}[provider]) or ""
         if not key:
             continue
         try:

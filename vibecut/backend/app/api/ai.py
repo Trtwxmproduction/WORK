@@ -5,6 +5,7 @@ Só precisas de ligação à internet quando usares o assistente.
 """
 import json
 import os
+import urllib.error
 import urllib.request
 
 from fastapi import APIRouter, HTTPException
@@ -14,16 +15,27 @@ from ..core.paths import BACKEND
 
 router = APIRouter()
 
-# carregar .env uma vez
-_env: dict = {}
+# o .env é relido a cada pedido — permite colar/alterar chaves com o
+# servidor já em execução (o editor abre o browser automaticamente)
 _envfile = BACKEND / ".env"
-if _envfile.exists():
-    for line in _envfile.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            k, v = line.split("=", 1)
-            _env[k.strip()] = v.strip().strip('"').strip("'")
-            os.environ.setdefault(k.strip(), _env[k.strip()])
+
+
+def _load_env() -> dict:
+    env: dict = {}
+    if _envfile.exists():
+        try:
+            lines = _envfile.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return env
+        for line in lines:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                k, v = k.strip(), v.strip().strip('"').strip("'")
+                if k and v:
+                    env[k] = v
+                    os.environ.setdefault(k, v)
+    return env
 
 ENV_KEYS = {
     "anthropic": "ANTHROPIC_API_KEY",
@@ -37,12 +49,12 @@ DEFAULT_MODELS = {
     "openai": "gpt-4o-mini",
     "groq": "llama-3.3-70b-versatile",
     "openrouter": "openai/gpt-4o-mini",
-    "gemini": "gemini-1.5-flash",
+    "gemini": "gemini-2.0-flash",
 }
 
 
 def key_for(provider: str) -> str:
-    k = _env.get(ENV_KEYS[provider]) or os.environ.get(ENV_KEYS[provider]) or ""
+    k = _load_env().get(ENV_KEYS[provider]) or os.environ.get(ENV_KEYS[provider]) or ""
     if not k:
         raise HTTPException(400, f"Sem chave {ENV_KEYS[provider]} — adiciona ao ficheiro backend/.env")
     return k
@@ -52,8 +64,17 @@ def _post(url: str, headers: dict, body: dict) -> dict:
     req = urllib.request.Request(
         url, data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", **headers}, method="POST")
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(r.read().decode())
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            err = json.loads(e.read().decode())
+            detail = (err.get("error", {}) or {}).get("message") or err.get("message") or ""
+        except Exception:
+            pass
+        raise RuntimeError(f"{e} {detail}".strip()) from None
 
 
 class ChatIn(BaseModel):
@@ -106,4 +127,6 @@ def chat(body: ChatIn):
 
 @router.get("/status")
 def status():
-    return {"providers": [p for p in ENV_KEYS if _env.get(ENV_KEYS[p])]}
+    env = _load_env()
+    return {"providers": [p for p in ENV_KEYS
+                          if env.get(ENV_KEYS[p]) or os.environ.get(ENV_KEYS[p])]}

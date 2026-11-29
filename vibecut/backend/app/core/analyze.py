@@ -18,7 +18,7 @@ def _run(args: list[str], timeout: int = 120) -> str:
 def detect_scenes(path: str | Path, threshold: float = 0.3) -> list[float]:
     """Instantes (segundos) dos cortes de cena, via metadados do select."""
     out = _run(["ffmpeg", "-i", str(path), "-vf",
-                f"select=gt(scene\,{threshold}),metadata=print",
+                rf"select=gt(scene\,{threshold}),metadata=print",
                 "-an", "-f", "null", "-"])
     times: list[float] = []
     for m in re.finditer(r"pts_time:([\d.]+)", out):
