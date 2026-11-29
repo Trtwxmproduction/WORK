@@ -2,13 +2,15 @@ import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { Asset, Clip, fmtTime, timelineDuration, transDur, videoLayout } from '../types'
 
-const LANE_H = { video: 56, audio: 44, text: 36 }
+const LANE_H = { video: 64, audio: 46, text: 36 }
+const RULER_H = 22
 
 export default function Timeline() {
   const tl = useStore((s) => s.tl)
   const zoom = useStore((s) => s.zoom)
   const playhead = useStore((s) => s.playhead)
   const sel = useStore((s) => s.sel)
+  const playing = useStore((s) => s.playing)
   const trackRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<string>('')
 
@@ -20,6 +22,17 @@ export default function Timeline() {
     const r = trackRef.current!.getBoundingClientRect()
     return Math.max(0, (clientX - r.left + trackRef.current!.scrollLeft) / zoom)
   }
+
+  // ---------- acompanhar a agulha na janela visível (estilo Premiere) ----------
+  useEffect(() => {
+    if (!playing) return
+    const sc = trackRef.current
+    if (!sc) return
+    const x = playhead * zoom
+    if (x < sc.scrollLeft + 30 || x > sc.scrollLeft + sc.clientWidth - 60) {
+      sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.35)
+    }
+  }, [playhead, playing, zoom])
 
   // ---------- mover/trim (Pointer Events — rato e toque) ----------
   const startDrag = (
@@ -138,6 +151,13 @@ export default function Timeline() {
     return c.start * zoom
   }
 
+  const zoomFit = () => {
+    const sc = trackRef.current
+    const avail = (sc ? sc.clientWidth : 800) - 180
+    const tot = Math.max(timelineDuration(tl), 2)
+    useStore.getState().setZoom(avail / tot)
+  }
+
   return (
     <div className="timeline">
       <div className="tl-toolbar">
@@ -162,13 +182,22 @@ export default function Timeline() {
             onChange={(e) => useStore.getState().setZoom(+e.target.value)}
           />
         </label>
+        <button className="btn tiny" onClick={zoomFit} title="Ajustar à janela">⤢ Ajustar</button>
       </div>
 
-      <div className="tl-scroll" ref={trackRef} onPointerDown={seek}>
+      <div className="tl-body">
+        <div className="tl-heads">
+          <div className="thead ruler-head" style={{ height: RULER_H }} />
+          <div className="thead" style={{ height: LANE_H.video }}><span className="tk">V1</span> 🎬 Vídeo</div>
+          <div className="thead" style={{ height: LANE_H.audio }}><span className="tk">A1</span> 🎵 Áudio</div>
+          <div className="thead" style={{ height: LANE_H.text }}><span className="tk">T1</span> 🔤 Texto</div>
+        </div>
+
+        <div className="tl-scroll" ref={trackRef} onPointerDown={seek}>
         <div className="tl-inner" style={{ width }}>
           <div className="ruler" style={{ width }}>
             {ticks.map((t) => (
-              <div key={t} className="tick" style={{ left: t * zoom }}>
+              <div key={t} className={`tick ${Math.round(t) % 5 === 0 ? 'major' : ''}`} style={{ left: t * zoom }}>
                 <span>{fmtTime(t).slice(0, 5)}</span>
               </div>
             ))}
@@ -178,7 +207,6 @@ export default function Timeline() {
           <div className="lane video" style={{ height: LANE_H.video }}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => onDropTrack(e, 'video')}>
-            <span className="lane-label">🎬 Vídeo</span>
             {tl.video.map((c, i) => {
               const asset = useStore.getState().assets.find((a) => a.id === c.assetId)
               const td = transDur(tl.video, i)
@@ -189,8 +217,9 @@ export default function Timeline() {
                   style={{ left: clipLeft('video', i, c), width: Math.max(12, c.dur * zoom) }}
                   onPointerDown={(e) => startDrag(e, 'move', 'video', c.id)}
                 >
+                  {asset?.thumb && <div className="film" style={{ backgroundImage: `url(${asset.thumb})` }} />}
+                  <div className="shade" />
                   <div className="handle l" onPointerDown={(e) => startDrag(e, 'l', 'video', c.id)} />
-                  {asset?.thumb && <img src={asset.thumb} alt="" draggable={false} />}
                   <span className="clip-name">{asset?.name || 'vídeo'}</span>
                   {td > 0 && <span className="trans-badge" title={`Transição ${c.transition.type} ${c.transition.dur}s`}>⇋{td.toFixed(1)}s</span>}
                   <div className="handle r" onPointerDown={(e) => startDrag(e, 'r', 'video', c.id)} />
@@ -203,7 +232,6 @@ export default function Timeline() {
           <div className="lane audio" style={{ height: LANE_H.audio }}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => onDropTrack(e, 'audio')}>
-            <span className="lane-label">🎵 Áudio</span>
             {tl.audio.map((c) => {
               const asset = useStore.getState().assets.find((a) => a.id === c.assetId)
               return (
@@ -223,7 +251,6 @@ export default function Timeline() {
 
           {/* trilha de texto */}
           <div className="lane text" style={{ height: LANE_H.text }}>
-            <span className="lane-label">🅣 Texto</span>
             {tl.text.map((c) => (
               <div
                 key={c.id}
@@ -238,7 +265,10 @@ export default function Timeline() {
             ))}
           </div>
 
-          <div className="playhead" style={{ left: playhead * zoom }} />
+          <div className="playhead" style={{ left: playhead * zoom }}>
+            <span className="ph-time">{fmtTime(playhead).slice(0, 5)}</span>
+          </div>
+          </div>
         </div>
       </div>
     </div>
