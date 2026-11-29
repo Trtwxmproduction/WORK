@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
-import { ASPECT_SIZES, timelineDuration, videoLayout, transDur, VClip, TClip, AClip } from '../types'
+import { ASPECT_SIZES, timelineDuration, videoLayout, transDur, VClip, TClip, AClip, OClip, Chroma } from '../types'
 
 /** Presets de filtro — partilhados entre preview e exportação (ver backend eq). */
 export const FILTER_PRESETS: Record<string, { label: string; p: Record<string, number> }> = {
@@ -213,7 +213,7 @@ export default function Preview() {
   useEffect(() => {
     const map = els.current
     const live = new Set<string>()
-    for (const c of [...tl.video, ...tl.audio] as (VClip | AClip)[]) {
+    for (const c of [...tl.video, ...tl.audio, ...tl.overlay] as (VClip | AClip | OClip)[]) {
       live.add(c.id)
       let el = map.get(c.id)
       const asset = assetById(c.assetId)
@@ -334,6 +334,25 @@ export default function Preview() {
       if (act && act.retouch && act.retouch.strength > 0) applyRetouch(ctx, W, H, act.retouch)
     }
 
+    // sobreposições (V2) — PiP, green screen (croma), imagens
+    for (const c of tl.overlay as OClip[]) {
+      if (t < c.start || t >= c.start + c.dur) continue
+      const asset = assetById(c.assetId)
+      if (!asset || asset.type === 'audio') continue
+      const localT = t - c.start
+      let alpha = 1
+      if (c.fadeIn > 0) alpha *= Math.min(1, localT / c.fadeIn)
+      if (c.fadeOut > 0) alpha *= Math.min(1, (c.dur - localT) / c.fadeOut)
+      const el = els.current.get(c.id) as HTMLVideoElement | undefined
+      if (asset.type === 'image') {
+        const img = new Image()
+        img.src = asset.url
+        if (img.complete && img.naturalWidth) drawOverlay(ctx, img, c, W, H, alpha)
+      } else if (el && el.readyState >= 2) {
+        drawOverlay(ctx, el, c, W, H, alpha)
+      }
+    }
+
     // textos
     for (const c of tl.text as TClip[]) {
       if (t < c.start || t >= c.start + c.dur) continue
@@ -397,6 +416,22 @@ export default function Preview() {
       if (!active) { if (!el.paused) el.pause(); continue }
       const local = (t - c.start) * c.speed + c.srcIn
       el.playbackRate = Math.max(0.25, Math.min(4, Number(c.speed) || 1))
+      const drift = Math.abs(el.currentTime - local)
+      if (isPlaying) {
+        if (drift > 0.35) el.currentTime = local
+        if (el.paused) el.play().catch(() => {})
+      } else {
+        if (!el.paused) el.pause()
+        if (drift > 0.05) el.currentTime = local
+      }
+    }
+    for (const c of tl.overlay) {
+      const el = els.current.get(c.id) as HTMLVideoElement | undefined
+      if (!el || el.dataset.url === undefined) continue
+      const active = t >= c.start && t < c.start + c.dur
+      if (!active) { if (!el.paused) el.pause(); continue }
+      const local = (t - c.start) * c.speed + c.srcIn
+      el.muted = !!c.muted
       const drift = Math.abs(el.currentTime - local)
       if (isPlaying) {
         if (drift > 0.35) el.currentTime = local
@@ -485,6 +520,65 @@ export default function Preview() {
       </div>
     </div>
   )
+}
+
+/** Desenha uma sobreposição escalada e posicionada; aplica croma key por píxel se ativo. */
+const ovCv = typeof document !== 'undefined' ? document.createElement('canvas') : null
+function drawOverlay(
+  ctx: CanvasRenderingContext2D, src: CanvasImageSource,
+  c: OClip, W: number, H: number, alpha: number,
+) {
+  if (!ovCv) return
+  const sw = (src as any).videoWidth || (src as any).naturalWidth || 1
+  const sh = (src as any).videoHeight || (src as any).naturalHeight || 1
+  const w = Math.max(8, Math.round(W * c.scale))
+  const h = Math.max(8, Math.round(w * (sh / sw)))
+  const dx = Math.round(c.x * W - w / 2)
+  const dy = Math.round(c.y * H - h / 2)
+  if (!c.chroma) {
+    ctx.save()
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
+    ctx.drawImage(src, dx, dy, w, h)
+    ctx.restore()
+    return
+  }
+  // croma key: transparência por distância de cor (espaço rg aproximado, igual ao chromakey do FFmpeg)
+  ovCv.width = w; ovCv.height = h
+  const oc = ovCv.getContext('2d')!
+  oc.clearRect(0, 0, w, h)
+  oc.drawImage(src, 0, 0, w, h)
+  const img = oc.getImageData(0, 0, w, h)
+  const d = img.data
+  const [kr, kg, kb] = hexRGB(c.chroma.color)
+  const key = rgKey(kr, kg, kb)
+  const sim = c.chroma.similarity * 582 // similaridade 0..1 → distância rg (máx √3² escalado)
+  const blend = Math.max(0.001, c.chroma.blend) * 582
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue
+    const dist = rgDist(d[i], d[i + 1], d[i + 2], key)
+    if (dist < sim) d[i + 3] = 0
+    else if (dist < sim + blend) d[i + 3] = Math.round(d[i + 3] * (dist - sim) / blend)
+  }
+  oc.putImageData(img, 0, 0)
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
+  ctx.drawImage(ovCv, dx, dy)
+  ctx.restore()
+}
+
+/** Par (r-g normalizado) do chromakey do FFmpeg. */
+function rgKey(r: number, g: number, b: number): [number, number] {
+  const s = r + g + b || 1
+  return [r / s, g / s]
+}
+function rgDist(r: number, g: number, b: number, key: [number, number]): number {
+  const [ur, ug] = rgKey(r, g, b)
+  return Math.hypot(ur - key[0], ug - key[1]) * 255
+}
+function hexRGB(hex: string): [number, number, number] {
+  const h = (hex || '#00b140').replace('#', '')
+  const n = parseInt(h.length === 3 ? h.split('').map((x) => x + x).join('') : h, 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
 /** Inícios efetivos dos clips de vídeo (igual a videoLayout, evita import circular no JSX). */

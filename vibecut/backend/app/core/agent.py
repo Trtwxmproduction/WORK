@@ -35,7 +35,9 @@ TRANSITION_TYPES = {
 V_PATCH = {"speed", "volume", "muted", "fadeIn", "fadeOut", "fit",
            "transition", "filters", "animIn", "animOut", "animDur",
            "retouch", "reverse"}
-A_PATCH = {"start", "dur", "srcIn", "speed", "volume", "fadeIn", "fadeOut"}
+A_PATCH = {"start", "dur", "srcIn", "speed", "volume", "fadeIn", "fadeOut", "duck"}
+O_PATCH = {"assetId", "start", "dur", "srcIn", "speed", "x", "y", "scale",
+           "muted", "volume", "fadeIn", "fadeOut", "chroma", "fit"}
 T_PATCH = {"text", "start", "dur", "x", "y", "size", "color", "bg",
            "bgColor", "bgAlpha", "bold", "italic", "font",
            "fadeIn", "fadeOut", "animIn", "animOut",
@@ -64,7 +66,7 @@ def default_project(name: str, aspect: str = "16:9", fps: int = 30) -> dict:
         "name": safe_name(name),
         "settings": {"aspect": aspect, "fps": int(fps), "resolution": "1080"},
         "assetIds": [],
-        "timeline": {"fps": int(fps), "aspect": aspect, "video": [], "audio": [], "text": []},
+        "timeline": {"fps": int(fps), "aspect": aspect, "video": [], "audio": [], "text": [], "overlay": []},
     }
 
 
@@ -91,6 +93,7 @@ def normalize_project(data: dict, name: str | None = None) -> dict:
         "video": list(tl.get("video") or []),
         "audio": list(tl.get("audio") or []),
         "text": list(tl.get("text") or []),
+        "overlay": list(tl.get("overlay") or tl.get("overlays") or []),
     }
     st = data.get("settings") or {}
     settings = {
@@ -192,8 +195,8 @@ def redo() -> bool:
 
 def find_clip(proj: dict, clip_id: str) -> tuple[str, dict]:
     tl = proj["timeline"]
-    for kind in ("video", "audio", "text"):
-        for c in tl[kind]:
+    for kind in ("video", "audio", "text", "overlay"):
+        for c in tl.get(kind, []):
             if c.get("id") == clip_id:
                 return kind, c
     raise ValueError(f"clip '{clip_id}' não encontrado")
@@ -204,7 +207,7 @@ def timeline_duration(tl: dict) -> float:
     total = 0.0
     for c, s in zip(tl["video"], starts):
         total = max(total, s + float(c.get("dur", 0)))
-    for c in tl["audio"] + tl["text"]:
+    for c in tl["audio"] + tl["text"] + tl.get("overlay", []):
         total = max(total, float(c.get("start", 0)) + float(c.get("dur", 0)))
     return round(total, 3)
 
@@ -263,6 +266,7 @@ def structured_state(proj: dict, registry: dict, exports: list | None = None) ->
         "speed": c.get("speed", 1),
         "audio": {"volume": c.get("volume", 1), "muted": False,
                   "fadeIn": c.get("fadeIn", 0), "fadeOut": c.get("fadeOut", 0)},
+        "duck": bool(c.get("duck", False)),
     } for c in tl["audio"]]
     text = [{
         "id": c["id"], "track": "text",
@@ -290,7 +294,21 @@ def structured_state(proj: dict, registry: dict, exports: list | None = None) ->
                     "outputSize": [W, H], "duration": duration},
         "tracks": [{"name": "video", "clips": video},
                    {"name": "audio", "clips": audio},
-                   {"name": "text", "clips": text}],
+                   {"name": "text", "clips": text},
+                   {"name": "overlay", "clips": [{
+                       "id": c["id"], "track": "overlay",
+                       "assetId": c.get("assetId"),
+                       "filename": assets.get(c.get("assetId"), {}).get("filename", ""),
+                       "srcIn": round(float(c.get("srcIn", 0)), 3), "srcOut": src_out(c),
+                       "start": round(float(c.get("start", 0)), 3),
+                       "dur": round(float(c.get("dur", 0)), 3),
+                       "speed": c.get("speed", 1),
+                       "position": {"x": c.get("x", 0.7), "y": c.get("y", 0.7)},
+                       "scale": c.get("scale", 0.3),
+                       "audio": {"volume": c.get("volume", 1), "muted": bool(c.get("muted", True))},
+                       "chroma": c.get("chroma"),
+                       "hasVideo": True, "hasAudio": assets.get(c.get("assetId"), {}).get("hasAudio", False),
+                   } for c in tl.get("overlay", [])]}],
         "assets": list(assets.values()),
         "history": {"undo": can_undo(), "redo": can_redo()},
         "revision": revision(),
@@ -311,7 +329,7 @@ def preview_state(proj: dict, registry: dict) -> dict:
             clips.append({
                 "id": c["id"], "kind": tr["name"], "start": c["start"], "dur": c["dur"],
                 "assetId": c.get("assetId"), "url": (a or {}).get("url", ""),
-                "hasVideo": bool(c.get("hasVideo", tr["name"] in ("video", "text"))),
+                "hasVideo": bool(c.get("hasVideo", tr["name"] in ("video", "text", "overlay"))),
                 "hasAudio": bool(c.get("hasAudio", False)),
                 "mediaReady": bool((a or {}).get("fileExists", True)) if c.get("assetId") else True,
                 "error": None if ((a or {}).get("fileExists", True) or not c.get("assetId"))
@@ -396,7 +414,36 @@ def op_add_clip(proj: dict, registry: dict, spec: dict) -> str:
             raise ValueError(f"animação de texto deve estar em {sorted(T_ANIMS)}")
         tl["text"].append(c)
         return f"clip de texto {cid} adicionado ({c['dur']}s)"
-    raise ValueError("kind deve ser 'video', 'audio' ou 'text'")
+    if kind == "overlay":
+        if not spec.get("assetId"):
+            raise ValueError("clip de sobreposição precisa de assetId")
+        a = _asset(registry, proj, spec["assetId"])
+        if a and a.get("type") == "audio":
+            raise ValueError("sobreposições têm de ser vídeo ou imagem")
+        max_dur = (a.get("duration") or 4) if a.get("type") != "image" else 4
+        dur = _num(spec.get("dur") or max_dur or 4, 0.1)
+        if a.get("type") != "image" and a.get("duration"):
+            dur = min(dur, float(a["duration"]))
+        chroma = spec.get("chroma") or None
+        if chroma is not None:
+            if not isinstance(chroma, dict):
+                raise ValueError("chroma deve ser {color, similarity, blend}")
+            chroma = {"color": str(chroma.get("color", "#00b140")),
+                      "similarity": _num(chroma.get("similarity", 0.2), 0.01, 1),
+                      "blend": _num(chroma.get("blend", 0.1), 0, 1)}
+        c = {"id": cid, "kind": "overlay", "assetId": spec["assetId"],
+             "start": round(_num(spec.get("start") or timeline_duration(tl), 0), 3),
+             "dur": round(dur, 3), "srcIn": round(_num(spec.get("srcIn") or 0, 0), 3),
+             "speed": 1, "x": _num(spec.get("x", 0.7), 0, 1), "y": _num(spec.get("y", 0.7), 0, 1),
+             "scale": _num(spec.get("scale", 0.3), 0.05, 1), "muted": bool(spec.get("muted", True)),
+             "volume": _num(spec.get("volume", 1), 0, 4), "fit": "cover",
+             "fadeIn": _num(spec.get("fadeIn", 0), 0), "fadeOut": _num(spec.get("fadeOut", 0), 0),
+             "chroma": chroma}
+        tl.setdefault("overlay", []).append(c)
+        return f"sobreposição {cid} adicionada ({a.get('name', spec['assetId'])}, " \
+               f"início {c['start']}s, {c['dur']}s, escala {c['scale']}" \
+               + (", chroma key" if chroma else "") + ")"
+    raise ValueError("kind deve ser 'video', 'audio', 'text' ou 'overlay'")
 
 
 def op_remove_clip(proj: dict, clip_id: str) -> str:
@@ -503,7 +550,8 @@ def op_duplicate_clip(proj: dict, clip_id: str) -> str:
 
 def op_update_clip(proj: dict, clip_id: str, patch: dict) -> str:
     kind, c = find_clip(proj, clip_id)
-    allowed = {"video": V_PATCH, "audio": A_PATCH, "text": T_PATCH}[kind]
+    allowed = {"video": V_PATCH, "audio": A_PATCH, "text": T_PATCH,
+               "overlay": O_PATCH}[kind]
     unknown = set(patch) - allowed
     if unknown:
         raise ValueError(f"campos não permitidos para clip {kind}: {sorted(unknown)} "
@@ -566,7 +614,7 @@ def op_set_duration(proj: dict, registry: dict, seconds: float) -> str:
         return f"duração já é {round(seconds, 3)}s"
     if seconds < cur:
         # encurtar: trunca/clips que ultrapassem o alvo
-        for kind in ("text", "audio"):
+        for kind in ("text", "audio", "overlay"):
             keep = []
             for c in tl[kind]:
                 end = float(c.get("start", 0)) + float(c["dur"])
@@ -794,6 +842,74 @@ def op_title(proj: dict, text: str, preset: str = "apple-title",
            f"início {stt}s, {c['dur']}s, anim {c['animIn']})"
 
 
+def op_ducking(proj: dict, enable: bool = True, level: float = 8.0) -> str:
+    """Ducking automático: a música (trilha de áudio) baixa quando há fala
+    (áudio dos clips de vídeo). Aplicado na exportação (sidechaincompress)."""
+    if not proj["timeline"]["audio"]:
+        raise ValueError("não há clips de áudio para fazer ducking")
+    n = 0
+    for c in proj["timeline"]["audio"]:
+        c["duck"] = bool(enable)
+        n += 1
+    if enable:
+        return f"ducking automático ativado em {n} clips de áudio (ratio {level:g})"
+    return f"ducking automático desativado em {n} clips de áudio"
+
+
+# ---------------------------------------------------------------------------
+# Legendas SRT/VTT (exportar e importar)
+# ---------------------------------------------------------------------------
+
+def _tc_srt(t: float, comma: bool) -> str:
+    total = max(0, int(round(t * 1000)))
+    base, ms = divmod(total, 1000)
+    return f"{base // 3600:02d}:{base % 3600 // 60:02d}:{base % 60:02d}{',' if comma else '.'}{ms:03d}"
+
+
+def to_srt(tl: dict) -> str:
+    out = []
+    clips = sorted(tl.get("text", []), key=lambda c: float(c.get("start", 0)))
+    for i, c in enumerate(clips, 1):
+        a = float(c.get("start", 0))
+        b = a + float(c.get("dur", 0))
+        out.append(f"{i}\n{_tc_srt(a, True)} --> {_tc_srt(b, True)}\n{c.get('text', '')}\n")
+    return "\n".join(out)
+
+
+def to_vtt(tl: dict) -> str:
+    out = ["WEBVTT", ""]
+    for c in sorted(tl.get("text", []), key=lambda c: float(c.get("start", 0))):
+        a = float(c.get("start", 0))
+        b = a + float(c.get("dur", 0))
+        out.append(f"{_tc_srt(a, False)} --> {_tc_srt(b, False)}")
+        out.append(c.get("text", ""))
+        out.append("")
+    return "\n".join(out)
+
+
+def parse_srt(srt: str) -> list[dict]:
+    """Analisa SRT ou VTT em segmentos [{start, end, text}]."""
+    import re
+    tc = re.compile(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)")
+    segments, cur = [], None
+    for line in (srt or "").replace("\r", "").split("\n"):
+        m = tc.search(line)
+        if m:
+            g = [int(x) for x in m.groups()]
+            frac = 10 ** len(m.group(4))
+            start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / frac
+            end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / frac
+            cur = {"start": start, "end": end, "text": ""}
+            segments.append(cur)
+            continue
+        if cur is not None:
+            if line.strip():
+                cur["text"] = (cur["text"] + "\n" + line.strip()).strip()
+            elif cur["text"]:
+                cur = None
+    return [s for s in segments if s["text"]]
+
+
 BATCH_ACTIONS = {
     "clip.add": lambda p, reg, o: op_add_clip(p, reg, o.get("spec") or o),
     "clip.remove": lambda p, reg, o: op_remove_clip(p, o["id"]),
@@ -806,6 +922,7 @@ BATCH_ACTIONS = {
     "settings": lambda p, reg, o: op_settings(p, {k: v for k, v in o.items() if k in ("aspect", "fps", "resolution")}),
     "duration": lambda p, reg, o: op_set_duration(p, reg, o.get("seconds", 0)),
     "subtitles": lambda p, reg, o: op_subtitles(p, o.get("segments") or [], o.get("style")),
+    "ducking": lambda p, reg, o: op_ducking(p, bool(o.get("enable", True))),
     "titles": lambda p, reg, o: op_title(p, o.get("text") or o.get("spec", {}).get("text", ""),
                                         o.get("preset") or (o.get("spec") or {}).get("preset", "apple-title"),
                                         o.get("start") if o.get("start") is not None
@@ -841,6 +958,7 @@ def capabilities() -> dict:
         "revision": revision(),
         "actions": sorted(BATCH_ACTIONS),
         "clipKinds": {"video": {"patch": sorted(V_PATCH | {"srcIn", "dur"})},
+                      "overlay": {"patch": sorted(O_PATCH | {"srcIn", "dur"})},
                       "audio": {"patch": sorted(A_PATCH)},
                       "text": {"patch": sorted(T_PATCH)}},
         "aspects": list(ASPECTS),
@@ -852,7 +970,8 @@ def capabilities() -> dict:
         "subtitlePresets": {k: v["name"] for k, v in SUB_PRESETS.items()},
         "titlePresets": {k: v["name"] for k, v in TITLE_PRESETS.items()},
         "appleFonts": FONTS_APPLE,
-        "filters": ["curve", "brightness", "contrast", "saturation", "hue", "sepia",
+        "subtitleFormats": ["srt", "vtt"],
+        "filters": ["chroma", "curve", "brightness", "contrast", "saturation", "hue", "sepia",
                     "shadows", "mids", "highlights", "temperature", "tint",
                     "autoWB", "vDenoise"],
         "undoRedo": {"maxHistory": MAX_HISTORY},

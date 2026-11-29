@@ -208,12 +208,15 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
     v_clips = tl.get("video", []) or []
     a_clips = tl.get("audio", []) or []
     t_clips = tl.get("text", []) or []
+    o_clips = tl.get("overlay", []) or []
     starts = video_layout_starts(v_clips)
 
     cmd = [FFMPEG, "-y", "-v", "warning", "-progress", "pipe:1", "-nostats"]
 
     fc_parts: list[str] = []
     alabels: list[str] = []   # labels [caN] prontos para o amix
+    v_audio_labels: list[str] = []  # áudio embutido nos clips de vídeo (fala)
+    duck_labels: list[str] = []     # música com ducking automático
     n_in = 0
     vmap = amap = None
 
@@ -358,6 +361,7 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
             lbla = f"[ca{len(alabels)}]"
             fc_parts.append(f"{a_chain},adelay={ms}:all=1{lbla}")
             alabels.append(lbla)
+            v_audio_labels.append(lbla)
 
     # ---------- trilha de áudio ----------
     for c in a_clips:
@@ -367,7 +371,10 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
         ms = int(max(0, float(c["start"])) * 1000)
         lbla = f"[ca{len(alabels)}]"
         fc_parts.append(f"{a_chain},adelay={ms}:all=1{lbla}")
-        alabels.append(lbla)
+        if c.get("duck") and v_audio_labels:
+            duck_labels.append(lbla)
+        else:
+            alabels.append(lbla)
 
     # ---------- xfade/concat entre clips de vídeo ----------
     if v_clips:
@@ -390,6 +397,51 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
                 lbl = f"[xc{i}]"
                 fc_parts.append(f"{cur}{v_norm_labels[i]}concat=n=2:v=1:a=0{lbl}")
                 cur = lbl
+
+        # ---------- sobreposições (PiP / green screen) ----------
+        for k, oc in enumerate(o_clips):
+            if not oc.get("srcPath"):
+                continue
+            is_img = oc.get("_type") == "image"
+            speed = max(0.25, min(4.0, float(oc.get("speed", 1.0))))
+            src_len = float(oc["dur"]) * speed
+            if is_img:
+                cmd += ["-loop", "1", "-t", f"{float(oc['dur']):.3f}", "-i", oc["srcPath"]]
+            else:
+                cmd += ["-i", oc["srcPath"]]
+            idx = n_in; n_in += 1
+            ow = max(16, int(W * float(oc.get("scale", 0.3))))
+            if is_img:
+                ofc = f"[{idx}:v]fps={fps},"
+            else:
+                ofc = (f"[{idx}:v]trim=start={float(oc.get('srcIn', 0)):.3f}:"
+                       f"end={float(oc.get('srcIn', 0)) + src_len:.3f},"
+                       f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={fps},")
+            ofc += f"scale={ow}:-2,format=rgba"
+            ch = oc.get("chroma") or None
+            if ch:
+                col = hex_color(ch.get("color", "#00b140"))
+                ofc += (f",chromakey=color={col}:"
+                        f"similarity={clampf(float(ch.get('similarity', 0.2)), 0.01, 1):.2f}:"
+                        f"blend={clampf(float(ch.get('blend', 0.1)), 0, 1):.2f}")
+            fi, fo = float(oc.get("fadeIn", 0) or 0), float(oc.get("fadeOut", 0) or 0)
+            if fi > 0:
+                ofc += f",fade=t=in:st=0:d={fi:.2f}:alpha=1"
+            if fo > 0:
+                ofc += f",fade=t=out:st={max(0, float(oc['dur']) - fo):.2f}:d={fo:.2f}:alpha=1"
+            stt = float(oc.get("start", 0))
+            ofc += f",setpts=PTS+{stt:.3f}/TB[ovl{k}]"
+            fc_parts.append(ofc)
+            lbl = f"[ovr{k}]"
+            fc_parts.append(
+                f"{cur}[ovl{k}]overlay=x=(main_w-overlay_w)*{clampf(float(oc.get('x', 0.7)), 0, 1):.3f}:"
+                f"y=(main_h-overlay_h)*{clampf(float(oc.get('y', 0.7)), 0, 1):.3f}:"
+                f"enable='between(t,{stt:.2f},{stt + float(oc['dur']):.2f})'{lbl}")
+            cur = lbl
+            if not oc.get("muted", True) and oc.get("hasAudio", False) and not is_img:
+                ach = _audio_chain(oc, idx)
+                fc_parts.append(f"{ach},adelay={int(stt * 1000)}:all=1[oa{k}]")
+                alabels.append(f"[oa{k}]")
 
         # ---------- textos ----------
         for j, tc in enumerate(t_clips):
@@ -444,6 +496,34 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
 
         fc_parts.append(f"{cur}format=yuv420p[vout]")
         vmap = "[vout]"
+
+    # ---------- ducking automático (música baixa com a fala) ----------
+    if duck_labels:
+        key_ins = []
+        for i, l in enumerate(v_audio_labels):
+            a2, k2 = f"[va{i}]", f"[vk{i}]"
+            fc_parts.append(f"{l}asplit=2{a2}{k2}")
+            for jx, ax in enumerate(alabels):
+                if ax == l:
+                    alabels[jx] = a2
+            key_ins.append(k2)
+        if len(key_ins) == 1:
+            key = key_ins[0]
+        else:
+            fc_parts.append("".join(key_ins) +
+                            f"amix=inputs={len(key_ins)}:duration=longest:normalize=0[spk]")
+            if len(duck_labels) > 1:
+                fc_parts.append(f"[spk]asplit={len(duck_labels)}"
+                                + "".join(f"[dk{i}]" for i in range(len(duck_labels))))
+                key = None
+            else:
+                key = "[spk]"
+        for i, l in enumerate(duck_labels):
+            klab = f"[dk{i}]" if key is None else key
+            fc_parts.append(
+                f"{l}{klab}sidechaincompress=threshold=0.02:ratio=8:"
+                f"attack=20:release=400[mus{i}]")
+            alabels.append(f"[mus{i}]")
 
     # ---------- mix de áudio ----------
     if alabels:
@@ -505,7 +585,7 @@ def _timeline_total(tl: dict) -> float:
     if v:
         starts = video_layout_starts(v)
         total = starts[-1] + float(v[-1]["dur"])
-    for c in tl.get("audio", []) + tl.get("text", []):
+    for c in tl.get("audio", []) + tl.get("text", []) + tl.get("overlay", []):
         total = max(total, float(c.get("start", 0)) + float(c["dur"]))
     return max(total, 1.0)
 

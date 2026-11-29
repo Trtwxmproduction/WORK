@@ -51,7 +51,7 @@ pip install -r requirements.txt pytest httpx
 python -m pytest tests -v
 ```
 
-89+ testes cobrem: atempo, escape de drawtext, layout da linha do tempo
+100+ testes cobrem: atempo, escape de drawtext, layout da linha do tempo
 (inícios com transições), timeline do frontend sem `start` (bug corrigido),
 vídeo sem faixa de áudio (bug corrigido), `/api/health` (bug corrigido),
 texto multilinha e upload real com ffprobe, e a **Agent API** (`tests/test_agent.py`,
@@ -116,7 +116,10 @@ o lote), **legendas estilizadas** com presets (`POST /subtitles`), **comando
 em linguagem natural** com motor local offline (`POST /command`), **manifesto
 de capacidades** (`GET /capabilities`), **polling barato** (`GET /state?since=N`),
 contador de **revisão** em todas as respostas de estado, **títulos animados**
-(`POST /titles`) e catálogo de estilos (`GET /presets`).
+(`POST /titles`), catálogo de estilos (`GET /presets`), **trilha de sobreposição
+V2** com PiP e **chroma key** (green screen), **ducking automático**
+(`POST /ducking` — a música baixa quando há fala) e **legendas SRT/VTT**
+(`GET /subtitles/srt`, `GET /subtitles/vtt`, `POST /subtitles/import`).
 
 **Tipografia Apple + Liquid Glass**: presets de legendas `apple`, `liquid-glass`,
 `apple-rounded` e `apple-serif` (fontes SF Pro Display/Rounded e New York) com
@@ -125,12 +128,35 @@ translúcida na exportação), **animação "máquina de escrever"** estilo CapC
 títulos animados estilo Apple/Final Cut. Na timeline: botões **🅰 Título** e
 **🫧 Liquid Glass**, painel de informação do clip selecionado (início, duração,
 src in/out, streams V/A, fonte e animações) e cabeças de trilha com papéis
-coloridos estilo Final Cut (vídeo/áudio/texto).
+coloridos estilo Final Cut (vídeo/áudio/texto/sobreposição) e botões **⬇ SRT**
+(exportar legendas) e **⬆ SRT** (importar ficheiro SRT/VTT). No inspetor:
+ducking automático nos clips de áudio, painel de sobreposição (posição,
+escala, chroma key).
 
 Documentação completa: [docs/AGENT-API.md](docs/AGENT-API.md)
 
 As chaves de IA ficam **só no backend** (`backend/.env`) — nunca no
 frontend nem no browser.
+
+## 📴 Funcionamento offline (PWA — instalar no computador)
+
+O VibeCut é uma **PWA instalável**: depois de abrir o editor uma vez, podes
+instalá-lo como aplicação e a interface (menus, timeline, inspetor)
+funciona **offline**. A renderização final e a análise de IA são feitas pelo
+backend local (FFmpeg + Whisper + Argos), que já corre sem internet — só as
+chamadas a provedores de LLM opcionais precisam de rede.
+
+**Instalar no desktop (Chrome/Edge):** abre `http://localhost:8557` → botão
+**⤓ Instalar app** na barra superior (ou ícone de instalação na barra de
+endereço) → o VibeCut ganha ícone próprio e abre em janela própria.
+
+**Instalar no telemóvel:** abre `http://IP-DO-PC:8557` no Chrome → menu ⋮ →
+"Adicionar ao ecrã principal" (iPhone/Safari: Partilhar → "Para o ecrã principal").
+
+**Nota honesta:** a página guarda em cache os assets do editor (service
+worker `sw.js`), mas os ficheiros de mídia importados continuam a vir do
+backend local — se o servidor não estiver a correr, podes ver a interface
+offline mas não as mídias nem exportar.
 
 ## 🤖 Configurar as chaves de IA (opcional)
 

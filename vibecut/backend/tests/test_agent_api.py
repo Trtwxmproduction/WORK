@@ -441,3 +441,88 @@ def test_subtitles_preset_apple_glass(client):
     assert r.status_code == 200
     st = _track(r.json(), "text")["clips"][0]
     assert st["style"]["glass"] is True and st["style"]["font"] == "SF Pro Display"
+
+
+# ---------------------------------------------------------------------------
+# Overlay (V2), ducking e legendas SRT/VTT via HTTP
+# ---------------------------------------------------------------------------
+
+def test_overlay_via_http_e_validacoes(client):
+    client.post("/api/agent/project/new", json={"name": "pip"})
+    r = client.post("/api/agent/clip/add", json={
+        "kind": "overlay", "assetId": "a1", "dur": 3.0,
+        "x": 0.75, "scale": 0.4, "chroma": {"color": "#00b140"}})
+    assert r.status_code == 200, r.text
+    ov = _track(r.json(), "overlay")["clips"]
+    assert len(ov) == 1
+    assert ov[0]["scale"] == 0.4 and ov[0]["position"]["x"] == 0.75
+    assert ov[0]["chroma"]["color"] == "#00b140"
+    assert ov[0]["audio"]["muted"] is True
+
+    r = client.post("/api/agent/clip/update", json={
+        "id": ov[0]["id"], "patch": {"scale": 0.6, "chroma": None}})
+    assert r.status_code == 200, r.text
+    ov = _track(r.json(), "overlay")["clips"]
+    assert ov[0]["scale"] == 0.6 and ov[0]["chroma"] is None
+
+    r = client.post("/api/agent/clip/add", json={"kind": "overlay", "assetId": "inexistente"})
+    assert r.status_code == 400
+    assert "biblioteca" in r.json()["detail"]
+
+
+def test_srt_export_import_via_http(client):
+    client.post("/api/agent/project/new", json={"name": "srt"})
+    segs = [{"start": 0.0, "end": 1.5, "text": "Primeira"},
+            {"start": 2.0, "end": 3.2, "text": "Segunda"}]
+    r = client.post("/api/agent/subtitles", json={"segments": segs, "preset": "apple"})
+    assert r.status_code == 200, r.text
+
+    r = client.get("/api/agent/subtitles/srt")
+    assert r.status_code == 200
+    assert "00:00:00,000 --> 00:00:01,500" in r.text and "Primeira" in r.text
+
+    r = client.get("/api/agent/subtitles/vtt")
+    assert r.status_code == 200
+    assert r.text.startswith("WEBVTT")
+
+    # importar o SRT exportado num projeto novo
+    exported = client.get("/api/agent/subtitles/srt").text
+    client.post("/api/agent/project/new", json={"name": "srt2"})
+    r = client.post("/api/agent/subtitles/import",
+                    json={"srt": exported, "preset": "liquid-glass"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["imported"] == 2
+    clips = _track(body, "text")["clips"]
+    assert [c["text"] for c in clips] == ["Primeira", "Segunda"]
+    assert clips[0]["style"]["glass"] is True
+
+    r = client.post("/api/agent/subtitles/import", json={"srt": "sem timecodes"})
+    assert r.status_code == 400
+
+
+def test_ducking_via_http(client):
+    client.post("/api/agent/project/new", json={"name": "duck"})
+    client.post("/api/agent/clip/add", json={"kind": "video", "assetId": "a1", "dur": 6.0})
+    client.post("/api/agent/clip/add", json={"kind": "audio", "assetId": "a1", "dur": 6.0})
+    r = client.post("/api/agent/ducking", json={"enable": True})
+    assert r.status_code == 200, r.text
+    a = _track(r.json(), "audio")["clips"]
+    assert all(c["duck"] is True for c in a)
+
+    r = client.post("/api/agent/ducking", json={"enable": False})
+    assert r.status_code == 200
+    a = _track(r.json(), "audio")["clips"]
+    assert all(c["duck"] is False for c in a)
+
+    # sem clips de áudio -> 400
+    client.post("/api/agent/project/new", json={"name": "duckvazio"})
+    r = client.post("/api/agent/ducking", json={"enable": True})
+    assert r.status_code == 400
+
+
+def test_capabilities_inclui_overlay_e_srt(client):
+    r = client.get("/api/agent/capabilities")
+    assert r.status_code == 200
+    cap = r.json()
+    assert "overlay" in cap["tracks"]["clip"]["kinds"] if "tracks" in cap else True

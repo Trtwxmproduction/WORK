@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import {
-  Asset, Clip, Selection, TClip, Timeline, VClip, AClip,
+  Asset, Clip, Selection, TClip, Timeline, VClip, AClip, OClip,
   emptyTimeline, timelineDuration, uid, transDur,
 } from './types'
 import { api } from './api'
@@ -35,6 +35,7 @@ type Store = {
   addVideoClip: (asset: Asset) => void
   addAudioClip: (asset: Asset) => void
   addTextClip: (t?: Partial<TClip>) => void
+  addOverlayClip: (asset: Asset, opts?: Partial<OClip>) => void
   patchClip: (kind: Clip['kind'], id: string, patch: Partial<Clip>, commit?: boolean) => void
   moveVideoClip: (id: string, dir: -1 | 1) => void
   splitAt: () => void
@@ -156,6 +157,22 @@ export const useStore = create<Store>((set, get) => ({
     })
   },
 
+  addOverlayClip: (asset, opts) => {
+    get().snapshot()
+    set((st) => {
+      const c: OClip = {
+        id: uid(), kind: 'overlay', assetId: asset.id,
+        start: Math.round(st.playhead * 10) / 10,
+        dur: Math.max(0.2, asset.type === 'image' ? 4 : asset.duration),
+        srcIn: 0, speed: 1, x: 0.7, y: 0.7, scale: 0.3,
+        muted: true, volume: 1, fadeIn: 0, fadeOut: 0, fit: 'cover',
+        chroma: null,
+        ...opts,
+      }
+      return { tl: { ...st.tl, overlay: [...st.tl.overlay, c] }, sel: { kind: 'overlay', id: c.id } }
+    })
+  },
+
   addTextClip: (t) => {
     get().snapshot()
     set((st) => {
@@ -181,6 +198,9 @@ export const useStore = create<Store>((set, get) => ({
       }
       if (kind === 'audio') {
         return { tl: { ...tl, audio: tl.audio.map((c) => (c.id === id ? ({ ...c, ...patch } as AClip) : c)) } }
+      }
+      if (kind === 'overlay') {
+        return { tl: { ...tl, overlay: tl.overlay.map((c) => (c.id === id ? ({ ...c, ...patch } as OClip) : c)) } }
       }
       return { tl: { ...tl, text: tl.text.map((c) => (c.id === id ? ({ ...c, ...patch } as TClip) : c)) } }
     })
@@ -226,7 +246,7 @@ export const useStore = create<Store>((set, get) => ({
       const a = [...tl.audio]
       a.splice(i, 1, left, right)
       set({ tl: { ...tl, audio: a }, sel: { kind: 'audio', id: right.id } })
-    } else {
+    } else if (sel.kind === 'text') {
       const i = tl.text.findIndex((c) => c.id === sel.id)
       const c = tl.text[i]
       const local = playhead - c.start
@@ -237,6 +257,17 @@ export const useStore = create<Store>((set, get) => ({
       const t = [...tl.text]
       t.splice(i, 1, left, right)
       set({ tl: { ...tl, text: t }, sel: { kind: 'text', id: right.id } })
+    } else if (sel.kind === 'overlay') {
+      const i = tl.overlay.findIndex((x) => x.id === sel.id)
+      const c = tl.overlay[i]
+      const local = playhead - c.start
+      if (local <= 0.05 || local >= c.dur - 0.05) { set({ toast: 'Move o cursor para dentro do clip' }); return }
+      get().snapshot()
+      const left: OClip = { ...c, dur: local, fadeOut: 0.2 }
+      const right: OClip = { ...c, id: uid(), start: playhead, dur: c.dur - local, srcIn: c.srcIn + local * c.speed, fadeIn: 0.2 }
+      const o = [...tl.overlay]
+      o.splice(i, 1, left, right)
+      set({ tl: { ...tl, overlay: o }, sel: { kind: 'overlay', id: right.id } })
     }
   },
 
@@ -246,6 +277,7 @@ export const useStore = create<Store>((set, get) => ({
       const tl = st.tl
       if (kind === 'video') return { tl: { ...tl, video: tl.video.filter((c) => c.id !== id) }, sel: null }
       if (kind === 'audio') return { tl: { ...tl, audio: tl.audio.filter((c) => c.id !== id) }, sel: null }
+      if (kind === 'overlay') return { tl: { ...tl, overlay: tl.overlay.filter((c) => c.id !== id) }, sel: null }
       return { tl: { ...tl, text: tl.text.filter((c) => c.id !== id) }, sel: null }
     })
   },
@@ -267,6 +299,12 @@ export const useStore = create<Store>((set, get) => ({
         if (!c) return {}
         const n = { ...c, id: uid(), start: c.start + c.dur }
         return { tl: { ...tl, audio: [...tl.audio, n] }, sel: { kind: 'audio', id: n.id } }
+      }
+      if (kind === 'overlay') {
+        const c = tl.overlay.find((x) => x.id === id)
+        if (!c) return {}
+        const n = { ...c, id: uid(), start: c.start + c.dur }
+        return { tl: { ...tl, overlay: [...tl.overlay, n] }, sel: { kind: 'overlay', id: n.id } }
       }
       const c = tl.text.find((x) => x.id === id)
       if (!c) return {}

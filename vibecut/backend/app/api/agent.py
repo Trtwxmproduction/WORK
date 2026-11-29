@@ -8,7 +8,7 @@ import shutil
 import threading
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from ..core import agent
@@ -294,6 +294,21 @@ class ClipAddIn(BaseModel):
     size: float | None = None
     color: str | None = None
     font: str | None = None
+    scale: float | None = None
+    muted: bool | None = None
+    volume: float | None = None
+    chroma: dict | None = None
+    animIn: str | None = None
+    animOut: str | None = None
+    glass: bool | None = None
+    bg: bool | None = None
+    bgColor: str | None = None
+    bgAlpha: float | None = None
+    bgRadius: float | None = None
+    bold: bool | None = None
+    fadeIn: float | None = None
+    fadeOut: float | None = None
+    preset: str | None = None
 
 
 @router.post("/clip/add")
@@ -434,6 +449,63 @@ class SubtitlesIn(BaseModel):
     style: dict | None = None
 
 
+class SubtitlesImportIn(BaseModel):
+    srt: str
+    preset: str | None = None
+    style: dict = {}
+
+
+class DuckingIn(BaseModel):
+    enable: bool = True
+
+
+@router.get("/subtitles/srt")
+def subtitles_srt():
+    """Exporta as legendas do projeto ativo em formato SRT."""
+    _need_project()
+    return PlainTextResponse(
+        agent.to_srt(agent.active()["timeline"]),
+        media_type="application/x-subrip",
+        headers={"Content-Disposition": "attachment; filename=legendas.srt"})
+
+
+@router.get("/subtitles/vtt")
+def subtitles_vtt():
+    """Exporta as legendas do projeto ativo em formato WebVTT."""
+    _need_project()
+    return PlainTextResponse(
+        agent.to_vtt(agent.active()["timeline"]),
+        media_type="text/vtt",
+        headers={"Content-Disposition": "attachment; filename=legendas.vtt"})
+
+
+@router.post("/subtitles/import")
+def subtitles_import(body: SubtitlesImportIn):
+    """Importa legendas SRT ou VTT (campo 'srt') para a trilha de texto,
+    com estilo opcional (preset nomeado ou campos livres)."""
+    segments = agent.parse_srt(body.srt)
+    if not segments:
+        raise HTTPException(400, "nenhuma legenda encontrada no ficheiro SRT/VTT")
+    style = dict(body.style or {})
+    if body.preset:
+        if body.preset not in agent.SUB_PRESETS:
+            raise HTTPException(400, f"preset desconhecido '{body.preset}' "
+                                     f"— válidos: {sorted(agent.SUB_PRESETS)}")
+        style = {**agent.SUB_PRESETS[body.preset], **style}
+    note = _agent_op(lambda: agent.commit(
+        lambda p: agent.op_subtitles(p, segments, style or None)))
+    return {**_state(), "note": note, "imported": len(segments)}
+
+
+@router.post("/ducking")
+def ducking(body: DuckingIn):
+    """Ducking automático: liga/desliga em todos os clips de áudio.
+    Aplicado de facto na exportação (sidechaincompress)."""
+    note = _agent_op(lambda: agent.commit(
+        lambda p: agent.op_ducking(p, body.enable)))
+    return {**_state(), "note": note}
+
+
 @router.post("/subtitles")
 def subtitles(body: SubtitlesIn):
     style = dict(body.style or {})
@@ -543,7 +615,7 @@ def export_start(body: ExportIn):
         raise HTTPException(400, "quality deve ser alta, media ou leve")
     tl = dict(proj["timeline"])
     tl["fps"] = int(body.fps or proj["settings"]["fps"])
-    for c in tl.get("video", []) + tl.get("audio", []):
+    for c in tl.get("video", []) + tl.get("audio", []) + tl.get("overlay", []):
         a, path = resolve_asset(c["assetId"])
         c["srcPath"] = str(path)
         c["hasAudio"] = bool(a.get("hasAudio", True))

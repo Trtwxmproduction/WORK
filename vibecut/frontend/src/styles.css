@@ -292,3 +292,7 @@ body {
 .thead.role-video .tk { background: rgba(0, 122, 255, 0.22); color: #6db3ff; }
 .thead.role-audio .tk { background: rgba(48, 209, 88, 0.2); color: #6fe08a; }
 .thead.role-text .tk { background: rgba(191, 90, 242, 0.22); color: #cf9bff; }
+.thead.role-overlay .tk { background: rgba(255, 159, 10, 0.22); color: #ffc46b; }
+.clip.overlay { background: #3d2c14; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.clip.overlay .stream-badge { top: 3px; }
+.offline-badge { font-size: 11px; color: #6fe08a; border: 1px solid rgba(48, 209, 88, 0.35); border-radius: 6px; padding: 2px 8px; }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
+import { api, downloadText } from '../api'
 import { Asset, Clip, fmtTime, timelineDuration, transDur, videoLayout } from '../types'
 
-const LANE_H = { video: 64, audio: 46, text: 36 }
+const LANE_H = { video: 64, audio: 46, text: 36, overlay: 56 }
 const RULER_H = 22
 
 export default function Timeline() {
@@ -88,7 +89,7 @@ export default function Timeline() {
           useStore.getState().patchClip('video', id, { dur: Math.min(nd, maxDur) }, false)
         }
       } else {
-        const list = kind === 'audio' ? 'audio' : 'text'
+        const list = kind === 'audio' ? 'audio' : kind === 'overlay' ? 'overlay' : 'text'
         const arr = [...(s.tl as any)[list]] as any[]
         const i = arr.findIndex((c) => c.id === id)
         if (i < 0) return
@@ -124,7 +125,7 @@ export default function Timeline() {
   }
 
   // ---------- soltar mídia da biblioteca ----------
-  const onDropTrack = (e: React.DragEvent, kind: 'video' | 'audio') => {
+  const onDropTrack = (e: React.DragEvent, kind: 'video' | 'audio' | 'overlay') => {
     e.preventDefault()
     try {
       const data = JSON.parse(e.dataTransfer.getData('text/plain'))
@@ -133,6 +134,7 @@ export default function Timeline() {
       if (!asset) return
       if (kind === 'video' && asset.type !== 'audio') st.addVideoClip(asset)
       if (kind === 'audio' && asset.type !== 'video') st.addAudioClip(asset)
+      if (kind === 'overlay' && asset.type !== 'audio') st.addOverlayClip(asset)
     } catch { /* ignora */ }
   }
 
@@ -159,7 +161,7 @@ export default function Timeline() {
   }
 
   return (
-    <div className="timeline" data-testid="timeline" aria-label="Linha do tempo com trilhas de vídeo, áudio e texto">
+    <div className="timeline" data-testid="timeline" aria-label="Linha do tempo com trilhas de vídeo, áudio, texto e sobreposição">
       <div className="tl-toolbar">
         <button className="btn" onClick={() => useStore.getState().splitAt()} title="Dividir (S)"
           aria-label="Dividir clip selecionado" data-testid="btn-split">✂ Dividir</button>
@@ -205,6 +207,30 @@ export default function Timeline() {
           fadeIn: 0.3, fadeOut: 0.3, start: Math.round(useStore.getState().playhead * 10) / 10,
         })} title="Adicionar legenda em Liquid Glass (vidro fosco Apple)"
           aria-label="Adicionar legenda Liquid Glass" data-testid="btn-add-glass">🫧 Liquid Glass</button>
+        <button className="btn" data-testid="btn-srt-export"
+          onClick={async () => {
+            try {
+              const srt = await api.subtitlesSrt()
+              downloadText(srt, 'legendas.srt', 'application/x-subrip')
+              useStore.getState().setToast('legendas.srt descarregado')
+            } catch (e: any) { useStore.getState().setToast('Erro SRT: ' + (e.message || e)) }
+          }}
+          title="Exportar legendas da trilha de texto em SRT" aria-label="Exportar legendas SRT">⬇ SRT</button>
+        <label className="btn" data-testid="btn-srt-import" title="Importar legendas de ficheiro SRT ou VTT"
+          aria-label="Importar legendas SRT ou VTT" style={{ cursor: 'pointer' }}>
+          ⬆ SRT
+          <input type="file" accept=".srt,.vtt,text/plain" style={{ display: 'none' }}
+            aria-label="Escolher ficheiro SRT ou VTT para importar"
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (!f) return
+              try {
+                const r = await api.subtitlesImport(await f.text())
+                useStore.getState().setToast(`${r.imported} legendas importadas`)
+              } catch (err: any) { useStore.getState().setToast('Erro SRT: ' + (err.message || err)) }
+            }} />
+        </label>
         {sel && <SelInfo sel={sel} />}
       </div>
 
@@ -214,6 +240,7 @@ export default function Timeline() {
           <div className="thead role-video" style={{ height: LANE_H.video }}><span className="tk">V1</span> 🎬 Vídeo</div>
           <div className="thead role-audio" style={{ height: LANE_H.audio }}><span className="tk">A1</span> 🎵 Áudio</div>
           <div className="thead role-text" style={{ height: LANE_H.text }}><span className="tk">T1</span> 🔤 Texto</div>
+          <div className="thead role-overlay" style={{ height: LANE_H.overlay }}><span className="tk">V2</span> 📌 Sobreposição</div>
         </div>
 
         <div className="tl-scroll" ref={trackRef} onPointerDown={seek}>
@@ -301,6 +328,33 @@ export default function Timeline() {
             ))}
           </div>
 
+          {/* trilha de sobreposição (V2) — PiP, green screen, imagens */}
+          <div className="lane overlay" style={{ height: LANE_H.overlay }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => onDropTrack(e, 'overlay')}>
+            {tl.overlay.map((c) => {
+              const asset = useStore.getState().assets.find((a) => a.id === c.assetId)
+              return (
+                <div
+                  key={c.id}
+                  className={`clip overlay ${sel?.id === c.id ? 'selected' : ''}`}
+                  style={{ left: c.start * zoom, width: Math.max(12, c.dur * zoom) }}
+                  onPointerDown={(e) => startDrag(e, 'move', 'overlay', c.id)}
+                  role="button" tabIndex={0} aria-selected={sel?.id === c.id}
+                  aria-label={`Sobreposição ${asset?.name || 'sem nome'}, início ${c.start.toFixed(1)} segundos, duração ${c.dur.toFixed(1)} segundos${c.chroma ? ', croma key ativo' : ''}`}
+                  data-testid={`clip-overlay-${c.id}`}
+                >
+                  {asset?.thumb && <div className="film" style={{ backgroundImage: `url(${asset.thumb})` }} />}
+                  <div className="shade" />
+                  <div className="handle l" onPointerDown={(e) => startDrag(e, 'l', 'overlay', c.id)} />
+                  <span className="clip-name">📌 {asset?.name || 'sobreposição'}</span>
+                  {c.chroma && <span className="stream-badge" data-testid={`clip-chroma-${c.id}`}>croma</span>}
+                  <div className="handle r" onPointerDown={(e) => startDrag(e, 'r', 'overlay', c.id)} />
+                </div>
+              )
+            })}
+          </div>
+
           <div className="playhead" style={{ left: playhead * zoom }}
             role="slider" aria-label="Posição do cursor na linha do tempo"
             aria-valuenow={Math.round(playhead * 100) / 100} aria-valuemin={0}
@@ -315,23 +369,28 @@ export default function Timeline() {
 }
 
 function findClip(tl: any, kind: string, id: string): Clip | undefined {
-  return (tl[kind === 'video' ? 'video' : kind === 'audio' ? 'audio' : 'text'] as any[]).find((c) => c.id === id)
+  const key = kind === 'video' ? 'video' : kind === 'audio' ? 'audio' : kind === 'overlay' ? 'overlay' : 'text'
+  return (tl[key] as any[]).find((c) => c.id === id)
 }
 
 /** Painel de informação do clip selecionado (estilo Final Cut, para AT e automação). */
-function SelInfo({ sel }: { sel: { kind: 'video' | 'audio' | 'text'; id: string } }) {
+function SelInfo({ sel: s0 }: { sel: NonNullable<import('../types').Selection> }) {
   const tl = useStore((s) => s.tl)
   const assets = useStore((s) => s.assets)
+  const sel = s0
   const c = findClip(tl, sel.kind, sel.id) as any
   if (!c) return null
   const asset = assets.find((a) => a.id === c.assetId)
   const label = sel.kind === 'video' ? '🎥 Vídeo'
-    : sel.kind === 'audio' ? '🎵 Áudio' : '💬 Texto'
+    : sel.kind === 'audio' ? '🎵 Áudio'
+    : sel.kind === 'overlay' ? '📌 Sobreposição' : '💬 Texto'
   const streams = asset ? (asset.hasVideo && asset.hasAudio ? 'V+A' : asset.hasVideo ? 'V' : 'A') : ''
   const parts = [
     `início ${Number(c.start ?? 0).toFixed(2)}s`,
     `dur ${Number(c.dur).toFixed(2)}s`,
     ...(sel.kind === 'video' ? [`src ${Number(c.srcIn ?? 0).toFixed(2)}s`, streams] : []),
+    ...(sel.kind === 'overlay' ? [`escala ${(Number(c.scale) * 100).toFixed(0)}%`,
+      c.chroma ? `croma ${c.chroma.color}` : '', c.muted ? 'som desligado' : ''] : []),
     ...(sel.kind === 'text' ? [`fonte ${c.font}`, `anim ${c.animIn}/${c.animOut}`, c.glass ? 'liquid glass' : ''] : []),
   ].filter(Boolean)
   return (

@@ -20,7 +20,7 @@ class RenderIn(BaseModel):
 def begin_render(body: RenderIn):
     tl = body.timeline
     # resolver srcPath a partir dos assets registados (originais nunca alterados)
-    for c in tl.get("video", []) + tl.get("audio", []):
+    for c in tl.get("video", []) + tl.get("audio", []) + tl.get("overlay", []):
         a, path = resolve_asset(c["assetId"])
         c["srcPath"] = str(path)
         # verdade do registry (ffprobe): se o vídeo não tem faixa de áudio, não
@@ -32,7 +32,7 @@ def begin_render(body: RenderIn):
     v = tl.get("video", []) or []
     for c, st in zip(v, video_layout_starts(v)):
         c["start"] = st
-    if not any([tl.get("video"), tl.get("audio"), tl.get("text")]):
+    if not any([tl.get("video"), tl.get("audio"), tl.get("text"), tl.get("overlay")]):
         raise HTTPException(400, "linha do tempo vazia")
     if not tl.get("video"):
         raise HTTPException(400, "a exportação MP4 precisa de pelo menos um clip de vídeo")

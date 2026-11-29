@@ -110,4 +110,47 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ off: true }),
     }),
+
+  // ---- legendas SRT/VTT + ducking (Fase 8) ----
+  subtitlesSrt: async () => {
+    const r = await fetch('/api/agent/subtitles/srt')
+    if (!r.ok) throw new Error(await errText(r))
+    return r.text()
+  },
+  subtitlesVtt: async () => {
+    const r = await fetch('/api/agent/subtitles/vtt')
+    if (!r.ok) throw new Error(await errText(r))
+    return r.text()
+  },
+  subtitlesImport: (srt: string, preset?: string) =>
+    j<{ imported: number; note: string }>('/api/agent/subtitles/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ srt, preset }),
+    }),
+  ducking: (enable: boolean) =>
+    j<{ note: string }>('/api/agent/ducking', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enable }),
+    }),
+}
+
+async function errText(r: Response): Promise<string> {
+  try {
+    const e = await r.json()
+    return e.detail || `${r.status}`
+  } catch {
+    return `${r.status}`
+  }
+}
+
+/** Descarrega texto (SRT/VTT) como ficheiro. */
+export function downloadText(text: string, filename: string, mime = 'text/plain') {
+  const blob = new Blob([text], { type: `${mime};charset=utf-8` })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(a.href)
 }

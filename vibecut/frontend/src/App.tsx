@@ -10,12 +10,16 @@ import ExportDialog from './components/ExportDialog'
 import AIModal from './components/AIModal'
 import TemplateModal from './components/TemplateModal'
 
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+
 export default function App() {
   const [showExport, setShowExport] = useState(false)
   const [showAI, setShowAI] = useState(false)
   const [showTpl, setShowTpl] = useState(false)
   const [panel, setPanel] = useState<'media' | 'props'>('media')
   const [projName, setProjName] = useState('sem-nome')
+  const [installEvt, setInstallEvt] = useState<InstallPromptEvent | null>(null)
+  const [offlineReady, setOfflineReady] = useState(false)
   const toast = useStore((s) => s.toast)
   const loading = useStore((s) => s.loading)
   const tl = useStore((s) => s.tl)
@@ -30,6 +34,15 @@ export default function App() {
         }
       })
       .catch(() => {})
+    // PWA: instalável no desktop/mobile + service worker para uso offline
+    const onInstall = (e: Event) => { e.preventDefault(); setInstallEvt(e as InstallPromptEvent) }
+    window.addEventListener('beforeinstallprompt', onInstall)
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register('/sw.js')
+        .then(() => setOfflineReady(true))
+        .catch(() => {})
+    }
+    return () => window.removeEventListener('beforeinstallprompt', onInstall)
   }, [])
 
   // autosave (localStorage + backend) com debounce
@@ -98,6 +111,22 @@ export default function App() {
       <header className="topbar">
         <div className="logo"><img src="/logo.png" alt="VibeCut AI" className="logo-mark" /> VIBECUT <span className="logo-ai">BY TRTWXM</span></div>
         <div className="actions">
+          {installEvt && (
+            <button className="btn" data-testid="btn-install"
+              aria-label="Instalar VibeCut como aplicação no computador"
+              onClick={async () => {
+                installEvt.prompt()
+                const ch = await installEvt.userChoice
+                setInstallEvt(null)
+                useStore.getState().setToast(ch.outcome === 'accepted' ? 'VibeCut instalado 🎉' : 'Instalação cancelada')
+              }}
+              title="Instalar VibeCut no computador (funciona offline)">
+              ⤓ Instalar app
+            </button>
+          )}
+          {offlineReady && !installEvt && (
+            <span className="offline-badge" data-testid="offline-ready" title="Funciona offline — app instalável pelo menu do navegador">⚡ Offline</span>
+          )}
           <button className="btn" onClick={() => setShowAI(true)} aria-label="Abrir assistente de inteligência artificial" data-testid="btn-ai">✨ IA</button>
           <button className="btn" onClick={() => setShowTpl(true)} aria-label="Abrir templates inteligentes" data-testid="btn-templates">🧤 Templates</button>
           <button className="btn" onClick={newProj} aria-label="Criar novo projeto" data-testid="btn-new-project">🆕 Novo</button>
@@ -135,7 +164,7 @@ export default function App() {
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showAI && <AIModal onClose={() => setShowAI(false)} />}
       {showTpl && <TemplateModal onClose={() => setShowTpl(false)} />}
-      <div className="version">{tl.video.length + tl.audio.length + tl.text.length} clips · VIBECUT BY TRTWXM 0.2</div>
+      <div className="version">{tl.video.length + tl.audio.length + tl.text.length + tl.overlay.length} clips · VIBECUT BY TRTWXM 0.2</div>
     </div>
   )
 }

@@ -406,3 +406,75 @@ def test_state_estruturado_inclui_glass(proj, registry):
     st = agent.structured_state(proj, registry)
     style = st["tracks"][2]["clips"][0]["style"]
     assert style["glass"] is True and style["bgRadius"] >= 12
+
+
+# ---------------------------------------------------------------------------
+# Sobreposições (overlay V2), ducking e legendas SRT/VTT
+# ---------------------------------------------------------------------------
+
+def test_overlay_defaults_e_estado(proj, registry):
+    _add_video(proj, registry, dur=5.0)
+    note = agent.op_add_clip(proj, registry, {"kind": "overlay", "assetId": "a1"})
+    c = proj["timeline"]["overlay"][-1]
+    assert c["muted"] is True and c["scale"] == 0.3 and c["x"] == 0.7
+    assert c["chroma"] is None
+    st = agent.structured_state(proj, registry)
+    ov = next(t for t in st["tracks"] if t["name"] == "overlay")["clips"][0]
+    assert ov["track"] == "overlay" and ov["hasVideo"] is True
+    assert ov["position"] == {"x": 0.7, "y": 0.7} and ov["scale"] == 0.3
+    assert "chroma key" not in note
+
+
+def test_overlay_chroma_e_validacoes(proj, registry):
+    _add_video(proj, registry, dur=5.0)
+    agent.op_add_clip(proj, registry, {
+        "kind": "overlay", "assetId": "a1", "chroma": {"color": "#00b140", "similarity": 0.25}})
+    c = proj["timeline"]["overlay"][-1]
+    assert c["chroma"]["color"] == "#00b140" and c["chroma"]["similarity"] == 0.25
+    import pytest
+    with pytest.raises(ValueError):
+        agent.op_add_clip(proj, registry, {"kind": "overlay", "assetId": "a2"})  # áudio
+    with pytest.raises(ValueError):
+        agent.op_add_clip(proj, registry, {"kind": "overlay", "assetId": "a1",
+                                           "chroma": "verde"})
+    # update de overlay aceita campos O_PATCH
+    agent.op_update_clip(proj, c["id"], {"scale": 0.5, "y": 0.2})
+    assert c["scale"] == 0.5 and c["y"] == 0.2
+
+
+def test_ducking_liga_desliga(proj, registry):
+    _add_video(proj, registry, dur=5.0)
+    _add_audio(proj, registry, dur=5.0)
+    note = agent.op_ducking(proj, True)
+    assert all(c.get("duck") is True for c in proj["timeline"]["audio"])
+    assert "ativado" in note
+    agent.op_ducking(proj, False)
+    assert all(c.get("duck") is False for c in proj["timeline"]["audio"])
+    import pytest
+    vazio = agent.default_project("v")
+    with pytest.raises(ValueError):
+        agent.op_ducking(vazio, True)
+
+
+def test_srt_vtt_roundtrip(proj):
+    agent.op_add_clip(proj, {"a1": {}, "a2": {}}, {"kind": "text", "text": "Olá mundo",
+                                                   "start": 0.0, "dur": 1.5})
+    agent.op_add_clip(proj, {"a1": {}, "a2": {}}, {"kind": "text", "text": "Segunda linha",
+                                                   "start": 2.0, "dur": 1.75})
+    tl = proj["timeline"]
+    srt = agent.to_srt(tl)
+    assert "00:00:00,000 --> 00:00:01,500" in srt
+    assert "Olá mundo" in srt
+    segs = agent.parse_srt(srt)
+    assert [(round(s["start"], 3), round(s["end"], 3), s["text"]) for s in segs] == \
+        [(0.0, 1.5, "Olá mundo"), (2.0, 3.75, "Segunda linha")]
+    vtt = agent.to_vtt(tl)
+    assert vtt.startswith("WEBVTT")
+    assert "00:00:02.000 --> 00:00:03.750" in vtt
+    segs2 = agent.parse_srt(vtt)
+    assert segs2[0]["text"] == "Olá mundo" and round(segs2[1]["end"], 3) == 3.75
+
+
+def test_parse_srt_vazio(proj):
+    assert agent.parse_srt("") == []
+    assert agent.parse_srt("texto sem timecodes") == []

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { api } from '../api'
 import { FILTER_PRESETS, filterString } from './Preview'
-import { TClip, VClip, AClip } from '../types'
+import { TClip, VClip, AClip, OClip } from '../types'
 
 const FONTS = ['SF Pro Display', 'SF Pro Rounded', 'New York', 'Montserrat', 'Poppins ExtraBold', 'Bebas Neue', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
 
@@ -359,6 +359,92 @@ export default function Inspector() {
         <Row label={`Fade saída: ${c.fadeOut.toFixed(1)}s`}>
           <input type="range" min={0} max={3} step={0.1} value={c.fadeOut}
             onChange={(e) => useStore.getState().patchClip('audio', c.id, { fadeOut: +e.target.value }, false)} />
+        </Row>
+        <label className="chk" data-testid="audio-duck-wrap">
+          <input type="checkbox" data-testid="audio-duck" aria-label="Ducking automático — baixa a música quando há fala"
+            checked={!!(c as any).duck}
+            onChange={(e) => useStore.getState().patchClip('audio', c.id, { duck: e.target.checked } as any)} />
+          🎚 Ducking automático (baixa com a fala)
+        </label>
+      </div>
+    )
+  }
+
+  if (sel.kind === 'overlay') {
+    const c = tl.overlay.find((x) => x.id === sel.id) as OClip | undefined
+    if (!c) return null
+    const asset = assetOf(c.assetId)
+    return (
+      <div className="inspector">
+        <h3>📌 {asset?.name || 'sobreposição'}</h3>
+        <Row label={`Escala: ${Math.round(c.scale * 100)}%`}>
+          <input type="range" min={0.05} max={1} step={0.05} value={c.scale}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { scale: +e.target.value }, false)}
+            aria-label="Escala da sobreposição" data-testid="overlay-scale" />
+        </Row>
+        <Row label={`Posição X: ${Math.round(c.x * 100)}%`}>
+          <input type="range" min={0} max={1} step={0.01} value={c.x}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { x: +e.target.value }, false)}
+            aria-label="Posição horizontal da sobreposição" data-testid="overlay-x" />
+        </Row>
+        <Row label={`Posição Y: ${Math.round(c.y * 100)}%`}>
+          <input type="range" min={0} max={1} step={0.01} value={c.y}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { y: +e.target.value }, false)}
+            aria-label="Posição vertical da sobreposição" data-testid="overlay-y" />
+        </Row>
+        <label className="chk" data-testid="overlay-muted-wrap">
+          <input type="checkbox" data-testid="overlay-muted" aria-label="Silenciar áudio da sobreposição"
+            checked={c.muted}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { muted: e.target.checked })} />
+          🔇 Silenciar áudio do overlay
+        </label>
+        {!c.muted && (
+          <Row label={`Volume: ${Math.round(c.volume * 100)}%`}>
+            <input type="range" min={0} max={1.5} step={0.05} value={c.volume}
+              onChange={(e) => useStore.getState().patchClip('overlay', c.id, { volume: +e.target.value }, false)}
+              aria-label="Volume da sobreposição" data-testid="overlay-volume" />
+          </Row>
+        )}
+        <label className="chk" data-testid="overlay-chroma-wrap">
+          <input type="checkbox" data-testid="overlay-chroma" aria-label="Chroma key — remover fundo verde"
+            checked={!!c.chroma}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, {
+              chroma: e.target.checked ? { color: '#00b140', similarity: 0.2, blend: 0.1 } : null,
+            } as any)} />
+          🟢 Chroma key (fundo verde)
+        </label>
+        {c.chroma && (
+          <>
+            <label className="field"><span>Cor do fundo</span>
+              <input type="color" data-testid="overlay-chroma-color" aria-label="Cor do fundo para remover"
+                value={c.chroma.color}
+                onChange={(e) => useStore.getState().patchClip('overlay', c.id, {
+                  chroma: { ...c.chroma!, color: e.target.value },
+                } as any)} />
+            </label>
+            <Row label={`Tolerância: ${c.chroma.similarity.toFixed(2)}`}>
+              <input type="range" min={0.01} max={1} step={0.01} value={c.chroma.similarity}
+                onChange={(e) => useStore.getState().patchClip('overlay', c.id, {
+                  chroma: { ...c.chroma!, similarity: +e.target.value },
+                } as any)} aria-label="Tolerância do chroma key" data-testid="overlay-chroma-similarity" />
+            </Row>
+            <Row label={`Suavização: ${c.chroma.blend.toFixed(2)}`}>
+              <input type="range" min={0} max={1} step={0.01} value={c.chroma.blend}
+                onChange={(e) => useStore.getState().patchClip('overlay', c.id, {
+                  chroma: { ...c.chroma!, blend: +e.target.value },
+                } as any)} aria-label="Suavização da borda do chroma key" data-testid="overlay-chroma-blend" />
+            </Row>
+          </>
+        )}
+        <Row label={`Fade entrada: ${c.fadeIn.toFixed(1)}s`}>
+          <input type="range" min={0} max={3} step={0.1} value={c.fadeIn}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { fadeIn: +e.target.value }, false)}
+            aria-label="Fade de entrada da sobreposição" />
+        </Row>
+        <Row label={`Fade saída: ${c.fadeOut.toFixed(1)}s`}>
+          <input type="range" min={0} max={3} step={0.1} value={c.fadeOut}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { fadeOut: +e.target.value }, false)}
+            aria-label="Fade de saída da sobreposição" />
         </Row>
       </div>
     )

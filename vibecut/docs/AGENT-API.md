@@ -188,6 +188,10 @@ ilegível). O mesmo endpoint do editor (`/api/render/{id}`) também verifica.
 | POST | `/titles` | Título animado (`{text, preset?, start?, dur?, style?}`) |
 | GET | `/presets` | Catálogo de estilos: legendas, títulos animados, fontes Apple, animações |
 | POST | `/command` | Comando em linguagem natural (`{text, useLLM?}`) sobre o projeto ativo |
+| GET | `/subtitles/srt` | Exporta as legendas do projeto ativo em **SRT** |
+| GET | `/subtitles/vtt` | Exporta as legendas do projeto ativo em **WebVTT** |
+| POST | `/subtitles/import` | Importa SRT/VTT (`{srt, preset?, style?}`) para a trilha de texto |
+| POST | `/ducking` | Ducking automático (música baixa com a fala) `{enable: true\|false}` |
 | GET | `/exports` | Lista das exportações desta sessão do servidor |
 
 ### POST /ops — lote atómico
@@ -204,7 +208,7 @@ ilegível). O mesmo endpoint do editor (`/api/render/{id}`) também verifica.
 
 Ações válidas (ver `GET /capabilities` → `actions`): `clip.add`, `clip.remove`,
 `clip.move`, `clip.trim`, `clip.split`, `clip.duplicate`, `clip.update`,
-`clip.transition`, `settings`, `duration`, `subtitles`.
+`clip.transition`, `settings`, `duration`, `subtitles`, `titles`, `ducking`.
 
 **Atómico:** se qualquer operação falhar (400), NENHUMA é aplicada e o
 histórico fica intacto. Em caso de sucesso, um único `undo` desfaz o lote
@@ -252,12 +256,45 @@ da timeline. Aplicado com undo (uma transação). Também disponível em lote:
 - O resultado é aplicado ao projeto ativo numa única transação (um `undo`
   desfaz tudo). Comando não reconhecido → 400 com sugestões.
 
+### Sobreposições (trilha V2) — PiP e chroma key
+
+```json
+{"kind": "overlay", "assetId": "a1", "dur": 3,
+ "x": 0.75, "y": 0.75, "scale": 0.3,
+ "chroma": {"color": "#00b140", "similarity": 0.2, "blend": 0.1}}
+```
+
+`POST /clip/add` com `kind: "overlay"` cria um clip na trilha **V2**
+(sobreposição): PiP (picture-in-picture), imagens ou **green screen**
+(`chroma` remove a cor do fundo na exportação com `chromakey` do FFmpeg).
+`muted: true` por omissão (áudio do overlay desligado); campos permitidos em
+`clip/update`: `x`, `y`, `scale`, `chroma`, `muted`, `volume`, `fadeIn`,
+`fadeOut`, `start`, `dur`, `srcIn`, `speed`, `fit`, `assetId`.
+
+### POST /ducking — ducking automático
+
+```json {"enable": true}
+```
+
+Marca **todos** os clips de áudio da trilha A1 com `duck: true`; na
+exportação, a música baixa automaticamente quando há fala (áudio dos clips
+de vídeo) via `sidechaincompress`. Reversível com `enable: false` ou undo.
+Também disponível em lote: `{"action": "ducking", "enable": true}`.
+
+### Legendas SRT/VTT — exportar e importar
+
+- `GET /subtitles/srt` → texto `application/x-subrip` (pronto a guardar como `.srt`)
+- `GET /subtitles/vtt` → texto `text/vtt` (pronto para `<track>` em HTML)
+- `POST /subtitles/import` com `{"srt": "1\n00:00:00,000 --> 00:00:01,500\nOlá\n...",
+  "preset": "liquid-glass"}` → cria as legendas na trilha de texto numa
+  transação (aceita SRT e VTT, com ou sem ms de 3 dígitos).
+
 ### GET /capabilities — manifesto para agentes
 
 ```json
 {"schema": "vibecut-agent/1", "revision": 0,
  "actions": ["clip.add", "clip.remove"],
- "clipKinds": {"video": {"patch": []}, "audio": {"patch": []}, "text": {"patch": []}},
+ "clipKinds": {"video": {"patch": []}, "audio": {"patch": []}, "text": {"patch": []}, "overlay": {"patch": []}},
  "aspects": ["16:9", "9:16", "1:1", "4:5"], "resolutions": ["480", "720", "1080"],
  "fps": {"min": 24, "max": 60}, "transitions": [],
  "subtitlePresets": {"bonito": "Bonito", "tiktok": "TikTok", "cinema": "Cinema"},

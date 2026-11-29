@@ -95,7 +95,28 @@ export type TClip = {
   borderAlpha?: number
 }
 
-export type Clip = VClip | AClip | TClip
+export type Chroma = { color: string; similarity: number; blend: number }
+
+export type OClip = {
+  id: string
+  kind: 'overlay'
+  assetId: string
+  start: number
+  dur: number
+  srcIn: number
+  speed: number
+  x: number // 0..1 posição do centro (fração da largura)
+  y: number // 0..1 posição do centro (fração da altura)
+  scale: number // 0.05..1 — largura do overlay como fração do frame
+  muted: boolean
+  volume: number
+  fadeIn: number
+  fadeOut: number
+  fit: 'cover' | 'contain'
+  chroma?: Chroma | null
+}
+
+export type Clip = VClip | AClip | TClip | OClip
 
 export type Timeline = {
   fps: number
@@ -103,9 +124,11 @@ export type Timeline = {
   video: VClip[]
   audio: AClip[]
   text: TClip[]
+  overlay: OClip[]
 }
 
-export type Selection = { kind: 'video' | 'audio' | 'text'; id: string } | null
+export type SelKind = 'video' | 'audio' | 'text' | 'overlay'
+export type Selection = { kind: SelKind; id: string } | null
 
 export const ASPECT_SIZES: Record<string, [number, number]> = {
   '16:9': [1280, 720],
@@ -117,7 +140,7 @@ export const ASPECT_SIZES: Record<string, [number, number]> = {
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
 export function emptyTimeline(): Timeline {
-  return { fps: 30, aspect: '16:9', video: [], audio: [], text: [] }
+  return { fps: 30, aspect: '16:9', video: [], audio: [], text: [], overlay: [] }
 }
 
 /** Duração de transição efetiva entre clip i e i+1. */
@@ -146,7 +169,8 @@ export function timelineDuration(tl: Timeline): number {
   const v = videoLayout(tl.video).total
   const a = tl.audio.reduce((m, c) => Math.max(m, c.start + c.dur), 0)
   const t = tl.text.reduce((m, c) => Math.max(m, c.start + c.dur), 0)
-  return Math.max(v, a, t, 0)
+  const o = tl.overlay.reduce((m, c) => Math.max(m, c.start + c.dur), 0)
+  return Math.max(v, a, t, o, 0)
 }
 
 export function fmtTime(s: number): string {
