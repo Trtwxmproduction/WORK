@@ -65,3 +65,12 @@ Em ecrãs até 899 px de largura o editor muda para uma disposição touch-first
 - Áreas seguras do ecrã (notch/barra do sistema) respeitadas; botões com no mínimo 44 px
 
 No computador nada muda: o layout de 3 colunas mantém-se e o modo móvel só ativa abaixo de 900 px.
+
+
+## 🔄 Rotação e extração de áudio (novidade)
+
+- **Rodar vídeo**: seletor de rotação no clipe de vídeo (↺/↻ 90°, 180°) e botão 🔄 Rodar na barra de ações móvel; o enquadramento adapta-se automaticamente a 90°/270°
+- **Extrair áudio**: botão 🎵 Extrair áudio cria um clipe de áudio na faixa A1 alinhado ao clipe de vídeo e silencia o som original do vídeo
+- **Barra de ações do clipe (móvel)**: ao tocar num clipe aparece uma barra com ✂ Dividir, 🔄 Rodar, 🎵 Extrair áudio (vídeo), ⧉ Duplicar, 🎛 Ajustes e 🗑 Apagar
+
+Limitações: o áudio extraído não segue o clipe de vídeo se este for arrastado depois (re-extraia ou mova na faixa A1); a rotação é em passos de 90°.
