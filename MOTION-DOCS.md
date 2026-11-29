@@ -51,3 +51,17 @@ Abrir `tests/mg-tests.html` (da raiz da variante web) num navegador: valida inte
 ## 10. Compatibilidade
 
 Projetos antigos (JSON ou autosave local) continuam a funcionar: a migração preenche automaticamente os novos campos com valores por omissão e preserva todos os dados existentes.
+
+
+## 📱 Interface móvel (novidade)
+
+Em ecrãs até 899 px de largura o editor muda para uma disposição touch-first:
+
+- **Barra inferior** com 📼 Mídia, 🎵 Áudio, 🅣 Texto, ✨ Efeitos e 🖼 Tela
+- **Folhas inferiores** (bottom sheets) deslizantes para mídia, ajustes e formato; feche com ✕ ou puxando para baixo
+- **Formato rápido** (16:9, 9:16, 1:1, 4:5) em pílulas por cima da pré-visualização; 9:16 é o formato para Reels/TikTok/Stories
+- Ao tocar num clipe da linha do tempo, a folha de **ajustes** abre com as definições desse clipe
+- Zoom da linha do tempo com botões 🔍− / 🔍＋, para além do cursor
+- Áreas seguras do ecrã (notch/barra do sistema) respeitadas; botões com no mínimo 44 px
+
+No computador nada muda: o layout de 3 colunas mantém-se e o modo móvel só ativa abaixo de 900 px.
