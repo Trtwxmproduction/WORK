@@ -186,12 +186,14 @@ export default function AIModal({ onClose }: { onClose: () => void }) {
             </label>
             <label className="field"><span>Instrução</span>
               <textarea rows={3} value={cmd} placeholder="ex: remove os silêncios e adiciona legendas animadas"
-                onChange={(e) => setCmd(e.target.value)} />
+                onChange={(e) => setCmd(e.target.value)}
+                aria-label="Instrução de edição para a IA" data-testid="ai-command" />
             </label>
             <div className="btnrow wrap">
               <button className="btn" disabled={busy} onClick={analyzeNow}>🔍 Analisar vídeo</button>
               <button className="btn" disabled={busy} onClick={transcribeNow}>🎙️ Transcrever áudio</button>
-              <button className="btn primary" disabled={busy || !cmd.trim()} onClick={runCommand}>
+              <button className="btn primary" disabled={busy || !cmd.trim()} onClick={runCommand}
+                  aria-label="Aplicar instrução à linha do tempo" data-testid="ai-apply">
                 {busy ? 'A editar…' : '🪄 Aplicar à timeline'}
               </button>
             </div>
@@ -212,7 +214,8 @@ export default function AIModal({ onClose }: { onClose: () => void }) {
           </p>
         )}
         <label className="field"><span>Fornecedor</span>
-          <select value={provider} onChange={(e) => setProvider(e.target.value)}>
+          <select value={provider} onChange={(e) => setProvider(e.target.value)}
+            aria-label="Fornecedor de IA" data-testid="ai-provider">
             <option value="anthropic">Claude (Anthropic)</option>
             <option value="openai">ChatGPT (OpenAI)</option>
             <option value="groq">Groq (Llama)</option>
@@ -231,7 +234,7 @@ export default function AIModal({ onClose }: { onClose: () => void }) {
         </label>
         <div className="btnrow end">
           <button className="btn" onClick={onClose}>Fechar</button>
-          <button className="btn primary" disabled={busy} onClick={send}>
+          <button className="btn primary" disabled={busy} onClick={send} aria-label="Enviar pedido à IA" data-testid="ai-send">
             {busy ? 'A pensar…' : 'Enviar'}
           </button>
         </div>

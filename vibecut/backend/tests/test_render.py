@@ -308,3 +308,96 @@ def test_upload_e_ciclo_de_media(tmp_path):
     # apagar
     r = client.delete(f"/api/media/{a['id']}")
     assert r.json() == {"ok": True}
+
+
+def test_build_command_beauty_fase1():
+    """Beleza (appearance fase 1): pele com máscara YCbCr (geq+maskedmerge),
+    glow (blend screen), calor (colortemperature), brilho/contraste (eq)
+    e unsharp — mesma família de parâmetros 0..100 da preview WebGL."""
+    tl = {"fps": 30, "aspect": "16:9",
+          "video": [_vclip(0, 4), _vclip(1, 3)], "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake_a.mp4"
+    tl["video"][1]["srcPath"] = "fake_b.mp4"
+    tl["video"][0]["beauty"] = {"retouch": 60, "glow": 30, "sharpen": 40,
+                                "brightness": 60, "contrast": 55, "warmth": 70}
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "maskedmerge[vnb0]" in graph
+    assert "extractplanes=g[bmg0]" in graph
+    assert "blend=all_mode=screen:all_opacity=0.075" in graph
+    assert "colortemperature=temperature=7900" in graph
+    assert "brightness=0.060" in graph
+    assert "contrast=1.030" in graph
+    assert "unsharp=5:5:0.80" in graph
+    assert "[vnb0]" in graph
+
+
+# ---------------------------------------------------- templates editoriais 9:16
+def _build_fc(tl, out="/tmp/x.mp4"):
+    """Constrói o comando e devolve a parte do filter_complex (sem ffmpeg)."""
+    cmd = build_command(tl, {"res": "720p", "fps": 30}, Path(out))
+    i = cmd.index("-filter_complex")
+    return cmd[i + 1]
+
+
+def test_texto_vertical_e_fades_no_export():
+    tl = {
+        "fps": 30, "aspect": "9:16",
+        "video": [{"id": "v1", "kind": "video", "assetId": "a", "dur": 4, "srcIn": 0,
+                   "speed": 1, "volume": 1, "muted": False, "fadeIn": 0, "fadeOut": 0,
+                   "fit": "cover", "transition": {"type": "none", "dur": 0}, "srcPath": "fake.mp4"}],
+        "audio": [], "overlay": [],
+        "text": [{"id": "t1", "kind": "text", "text": "MODERN FEMININITY",
+                  "start": 0.5, "dur": 3, "x": 0.06, "y": 0.5, "size": 34,
+                  "color": "#ffffff", "bg": False, "bgColor": "#000000", "bgAlpha": 0.4,
+                  "bold": False, "italic": False, "font": "Bebas Neue",
+                  "fadeIn": 0.6, "fadeOut": 0.5, "animIn": "fade", "animOut": "fade",
+                  "vertical": True}],
+    }
+    fc = _build_fc(tl)
+    assert "MODERN" not in fc.replace("\\n", "")
+    for ch in "MODERNFEMINITY":
+        assert ch in fc
+    assert "alpha=" in fc
+
+
+def test_grafico_moldura_e_linha_no_export():
+    tl = {
+        "fps": 30, "aspect": "9:16",
+        "video": [{"id": "v1", "kind": "video", "assetId": "a", "dur": 4, "srcIn": 0,
+                   "speed": 1, "volume": 1, "muted": False, "fadeIn": 0, "fadeOut": 0,
+                   "fit": "cover", "transition": {"type": "none", "dur": 0}, "srcPath": "fake.mp4"}],
+        "audio": [], "overlay": [],
+        "text": [
+            {"id": "t1", "kind": "text", "text": "", "start": 0, "dur": 3,
+             "x": 0.5, "y": 0.5, "size": 40, "color": "#bfe3ff", "bg": False,
+             "bgColor": "#000000", "bgAlpha": 0.4, "bold": False, "italic": False,
+             "font": "Bebas Neue", "fadeIn": 0, "fadeOut": 0, "animIn": "fade",
+             "animOut": "fade", "graphic": "frame"},
+            {"id": "t2", "kind": "text", "text": "", "start": 1, "dur": 2,
+             "x": 0.5, "y": 0.56, "size": 40, "color": "#bfe3ff", "bg": False,
+             "bgColor": "#000000", "bgAlpha": 0.4, "bold": False, "italic": False,
+             "font": "Bebas Neue", "fadeIn": 0, "fadeOut": 0, "animIn": "fade",
+             "animOut": "fade", "graphic": "line"},
+        ],
+    }
+    fc = _build_fc(tl)
+    assert fc.count("drawbox") == 2
+    assert "bfe3ff" in fc or hex_color("#bfe3ff") in fc
+
+
+def test_typewriter_e_tracking_no_export():
+    tl = {
+        "fps": 30, "aspect": "9:16",
+        "video": [{"id": "v1", "kind": "video", "assetId": "a", "dur": 4, "srcIn": 0,
+                   "speed": 1, "volume": 1, "muted": False, "fadeIn": 0, "fadeOut": 0,
+                   "fit": "cover", "transition": {"type": "none", "dur": 0}, "srcPath": "fake.mp4"}],
+        "audio": [], "overlay": [],
+        "text": [{"id": "t1", "kind": "text", "text": "MOVE", "start": 0, "dur": 2,
+                  "x": 0.5, "y": 0.4, "size": 90, "color": "#ffffff", "bg": False,
+                  "bgColor": "#000000", "bgAlpha": 0.4, "bold": True, "italic": False,
+                  "font": "Bebas Neue", "fadeIn": 0.8, "fadeOut": 0.4,
+                  "animIn": "letters", "animOut": "fade", "tracking": 0.05}],
+    }
+    fc = _build_fc(tl)
+    assert "M\\u2009O\\u2009V\\u2009E".replace("\\u2009", "\u2009") in fc or "MOVE" in fc

@@ -96,6 +96,8 @@ CURVE_PRESETS: dict[str, list[tuple[float, float]]] = {
     "fade":     [(0.0, 0.08), (0.5, 0.52), (1.0, 0.92)],
     "contraste": [(0.0, 0.0), (0.45, 0.38), (0.55, 0.62), (1.0, 1.0)],
     "sombraLift": [(0.0, 0.07), (0.3, 0.32), (1.0, 1.0)],
+    # LOG → Rec.709: recupera pretos e contraste de filmagens em log (cor real)
+    "log": [(0.0, 0.0), (0.09, 0.01), (0.35, 0.30), (0.65, 0.72), (1.0, 1.0)],
 }
 
 
@@ -208,12 +210,15 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
     v_clips = tl.get("video", []) or []
     a_clips = tl.get("audio", []) or []
     t_clips = tl.get("text", []) or []
+    o_clips = tl.get("overlay", []) or []
     starts = video_layout_starts(v_clips)
 
     cmd = [FFMPEG, "-y", "-v", "warning", "-progress", "pipe:1", "-nostats"]
 
     fc_parts: list[str] = []
     alabels: list[str] = []   # labels [caN] prontos para o amix
+    v_audio_labels: list[str] = []  # áudio embutido nos clips de vídeo (fala)
+    duck_labels: list[str] = []     # música com ducking automático
     n_in = 0
     vmap = amap = None
 
@@ -260,6 +265,43 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
             vd = clampf(vd, 0, 1)
             fc += f",hqdn3d={4 * vd:.2f}:{3 * vd:.2f}:{6 * vd:.2f}:{4.5 * vd:.2f}"
 
+        # ---- beleza (appearance fase 1): pele com máscara YCbCr, glow, calor ----
+        # mesmos parâmetros 0..100 do passe WebGL da preview (lib/beautyGL.ts)
+        bt = c.get("beauty") or {}
+        b_sm = clampf(float(bt.get("retouch", 0) or 0), 0, 100) / 100
+        b_gl = clampf(float(bt.get("glow", 0) or 0), 0, 100) / 100
+        if b_sm > 0.01:
+            # suavização bilateral aproximada: gblur misturado só na pele
+            # (máscara YCbCr com feather — a mesma fórmula do shader da preview)
+            pre = f"[vbx{i}]"
+            fc_parts.append(fc + pre)
+            fc = f"[vnb{i}]"
+            sig = 1.2 + b_sm * 3.5 * (H / 720)
+            _r, _g, _b = "(r(X,Y)/255)", "(g(X,Y)/255)", "(b(X,Y)/255)"
+            cb = f"(-0.169*{_r}-0.331*{_g}+0.5*{_b}+0.5)"
+            cr = f"(0.5*{_r}-0.419*{_g}-0.081*{_b}+0.5)"
+            msk = (f"(clip(({cb}-0.30)/0.04,0,1)*(1-clip(({cb}-0.46)/0.04,0,1))"
+                   f"*clip(({cr}-0.51)/0.03,0,1)*(1-clip(({cr}-0.64)/0.04,0,1)))")
+            sexpr = f"255*{b_sm:.2f}*{msk}"
+            fc_parts.append(
+                f"{pre}split=3[bs{i}][bb{i}][b3{i}]"
+                f";[bb{i}]gblur=sigma={sig:.2f}[bbl{i}]"
+                f";[bs{i}]format=gbrp,geq=r='{sexpr}':g='{sexpr}':b='{sexpr}'[bmk{i}]"
+                f";[bmk{i}]extractplanes=g[bmg{i}]"
+                f";[b3{i}][bbl{i}][bmg{i}]maskedmerge[vnb{i}]")
+        if b_gl > 0.01:
+            # glow: cópia desfocada em blend screen levanta os realces
+            pre = f"[vbg{i}]"
+            fc_parts.append(fc + pre)
+            fc = f"[vng{i}]"
+            fc_parts.append(
+                f"{pre}split=2[gs{i}][gb{i}]"
+                f";[gb{i}]gblur=sigma={max(3.0, 9.0 * H / 720):.1f}[gbl{i}]"
+                f";[gs{i}][gbl{i}]blend=all_mode=screen:all_opacity={b_gl * 0.25:.3f}[vng{i}]")
+        b_wr = clampf(float(bt.get("warmth", 0) or 0), 0, 100)
+        if b_wr > 1:
+            fc += f",colortemperature=temperature={6500 + b_wr * 20:.0f}"
+
         # ---- correção de cor: balanço de brancos + curvas + temperatura ----
         fl = c.get("filters") or {}
         if fl.get("autoWB"):
@@ -275,6 +317,15 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
         if pts:
             fc += ",curves=master='" + " ".join(pts) + "'"
 
+        # ---- nitidez (unsharp) e grão de filme (noise) ----
+        shp = float(fl.get("sharpness", 0) or 0)     # 0..100 → unsharp amount 0..2
+        shp = max(shp, clampf(float(bt.get("sharpen", 0) or 0), 0, 100))
+        if shp > 0.5:
+            fc += f",unsharp=5:5:{min(2.0, shp / 50.0):.2f}:5:5:0.0"
+        grn = float(fl.get("grain", 0) or 0)         # 0..100 → noise 2..45
+        if grn > 0.5:
+            fc += f",noise=alls={int(2 + grn * 0.43)}:allf=t+u"
+
         # ---- filtros de cor (presets + manuais, iguais à preview) ----
         eqs = []
         if fl.get("brightness"):
@@ -283,6 +334,13 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
             eqs.append(f"contrast={float(fl['contrast']):.3f}")
         if fl.get("saturation") is not None and float(fl["saturation"]) != 1:
             eqs.append(f"saturation={float(fl['saturation']):.3f}")
+        # beleza: luminosidade/contraste 0..100 (50 = neutro)
+        b_br = float(bt.get("brightness", 50) or 50)
+        if abs(b_br - 50) > 0.5:
+            eqs.append(f"brightness={((b_br - 50) / 100) * 0.6:.3f}")
+        b_ct = float(bt.get("contrast", 50) or 50)
+        if abs(b_ct - 50) > 0.5:
+            eqs.append(f"contrast={1 + ((b_ct - 50) / 100) * 0.6:.3f}")
         if eqs:
             fc += ",eq=" + ":".join(eqs)
         if fl.get("hue"):
@@ -358,6 +416,7 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
             lbla = f"[ca{len(alabels)}]"
             fc_parts.append(f"{a_chain},adelay={ms}:all=1{lbla}")
             alabels.append(lbla)
+            v_audio_labels.append(lbla)
 
     # ---------- trilha de áudio ----------
     for c in a_clips:
@@ -367,7 +426,10 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
         ms = int(max(0, float(c["start"])) * 1000)
         lbla = f"[ca{len(alabels)}]"
         fc_parts.append(f"{a_chain},adelay={ms}:all=1{lbla}")
-        alabels.append(lbla)
+        if c.get("duck") and v_audio_labels:
+            duck_labels.append(lbla)
+        else:
+            alabels.append(lbla)
 
     # ---------- xfade/concat entre clips de vídeo ----------
     if v_clips:
@@ -391,20 +453,105 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
                 fc_parts.append(f"{cur}{v_norm_labels[i]}concat=n=2:v=1:a=0{lbl}")
                 cur = lbl
 
+        # ---------- sobreposições (PiP / green screen) ----------
+        for k, oc in enumerate(o_clips):
+            if not oc.get("srcPath"):
+                continue
+            is_img = oc.get("_type") == "image"
+            speed = max(0.25, min(4.0, float(oc.get("speed", 1.0))))
+            src_len = float(oc["dur"]) * speed
+            if is_img:
+                cmd += ["-loop", "1", "-t", f"{float(oc['dur']):.3f}", "-i", oc["srcPath"]]
+            else:
+                cmd += ["-i", oc["srcPath"]]
+            idx = n_in; n_in += 1
+            ow = max(16, int(W * float(oc.get("scale", 0.3))))
+            if is_img:
+                ofc = f"[{idx}:v]fps={fps},"
+            else:
+                ofc = (f"[{idx}:v]trim=start={float(oc.get('srcIn', 0)):.3f}:"
+                       f"end={float(oc.get('srcIn', 0)) + src_len:.3f},"
+                       f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={fps},")
+            ofc += f"scale={ow}:-2,format=rgba"
+            ch = oc.get("chroma") or None
+            if ch:
+                col = hex_color(ch.get("color", "#00b140"))
+                ofc += (f",chromakey=color={col}:"
+                        f"similarity={clampf(float(ch.get('similarity', 0.2)), 0.01, 1):.2f}:"
+                        f"blend={clampf(float(ch.get('blend', 0.1)), 0, 1):.2f}")
+            fi, fo = float(oc.get("fadeIn", 0) or 0), float(oc.get("fadeOut", 0) or 0)
+            if fi > 0:
+                ofc += f",fade=t=in:st=0:d={fi:.2f}:alpha=1"
+            if fo > 0:
+                ofc += f",fade=t=out:st={max(0, float(oc['dur']) - fo):.2f}:d={fo:.2f}:alpha=1"
+            stt = float(oc.get("start", 0))
+            ofc += f",setpts=PTS+{stt:.3f}/TB[ovl{k}]"
+            fc_parts.append(ofc)
+            lbl = f"[ovr{k}]"
+            fc_parts.append(
+                f"{cur}[ovl{k}]overlay=x=(main_w-overlay_w)*{clampf(float(oc.get('x', 0.7)), 0, 1):.3f}:"
+                f"y=(main_h-overlay_h)*{clampf(float(oc.get('y', 0.7)), 0, 1):.3f}:"
+                f"enable='between(t,{stt:.2f},{stt + float(oc['dur']):.2f})'{lbl}")
+            cur = lbl
+            if not oc.get("muted", True) and oc.get("hasAudio", False) and not is_img:
+                ach = _audio_chain(oc, idx)
+                fc_parts.append(f"{ach},adelay={int(stt * 1000)}:all=1[oa{k}]")
+                alabels.append(f"[oa{k}]")
+
         # ---------- textos ----------
         for j, tc in enumerate(t_clips):
+            st_t = float(tc.get("start", 0))
+            en_t = st_t + float(tc.get("dur", 4))
+            en = f"between(t,{st_t:.2f},{en_t:.2f})"
+
+            # ---- gráficos editoriais (moldura, linha; mira ≈ moldura fina) ----
+            g = tc.get("graphic")
+            if g in ("frame", "brackets", "line"):
+                gcol = hex_color(tc.get("color", "#bfe3ff"))
+                if g == "line":
+                    gy = int(clampf(float(tc.get("y", 0.5)), 0, 1) * H)
+                    gt = max(2, H // 480)
+                    fc_parts.append(
+                        f"{cur}drawbox=x=0:y={gy}:w=iw:h={gt}:color={gcol}@0.9:t=fill:"
+                        f"enable='{en}'[tx{j}g]")
+                else:
+                    ix, iy = int(W * 0.045), int(H * 0.05)
+                    gt = max(2, H // 480)
+                    fc_parts.append(
+                        f"{cur}drawbox=x={ix}:y={iy}:w={W - ix * 2}:h={H - iy * 2}:"
+                        f"color={gcol}@0.9:t={gt}:enable='{en}'[tx{j}g]")
+                cur = f"[tx{j}g]"
+                continue
+            if g == "circle":
+                continue  # só na preview (limitação documentada)
+
             size = max(10, int(float(tc.get("size", 64)) * H / 720))
             col = hex_color(tc.get("color", "#ffffff"))
             style = f"fontsize={size}:fontcolor={col}:{resolve_font(tc)}"
             if tc.get("bg"):
                 bg = hex_color(tc.get("bgColor", "#000000"))
                 alpha = float(tc.get("bgAlpha", 0.5))
-                style += f":box=1:boxcolor={bg}@{alpha:.2f}:boxborderw={max(8, size // 4)}"
+                bw = max(8, size // 4)
+                if tc.get("glass"):
+                    # Liquid Glass: caixa translúcida mais larga (aproximação;
+                    # cantos arredondados e brilho completos só na preview)
+                    bw = max(12, int(size * 0.42))
+                style += f":box=1:boxcolor={bg}@{alpha:.2f}:boxborderw={bw}"
             x = f"(w-text_w)*{float(tc.get('x', 0.5)):.3f}"
             y_base = f"(h-text_h)*{float(tc.get('y', 0.8)):.3f}"
-            en = (f"between(t,{float(tc['start']):.2f},"
-                  f"{float(tc['start']) + float(tc['dur']):.2f})")
-            raw_lines = str(tc.get("text", "")).split("\n")
+            # fades reais do texto (entrada/saída suaves) via alpha do drawtext
+            fa, fo_ = float(tc.get("fadeIn", 0) or 0), float(tc.get("fadeOut", 0) or 0)
+            if fa > 0 or fo_ > 0:
+                fa = max(0.01, fa); fo_ = max(0.01, fo_)
+                a_in = f"(t-{st_t:.2f})/{fa:.2f}"
+                a_out = f"({en_t:.2f}-t)/{fo_:.2f}"
+                style += f":alpha='clip(min({a_in}\\,{a_out})\\,0\\,1)'"
+            raw_text = str(tc.get("text", ""))
+            if tc.get("tracking"):
+                raw_text = "\u2009".join(list(raw_text))
+            if tc.get("vertical"):
+                raw_text = "\n".join(list(raw_text.replace(" ", "")))
+            raw_lines = raw_text.split("\n")
             if len(raw_lines) > 1:
                 lh = int(size * 1.25)
                 for k, line in enumerate(raw_lines):
@@ -415,14 +562,58 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
                         f":x={x}:y={y}:enable='{en}'{lbl}")
                     cur = lbl
             else:
-                lbl = f"[tx{j}]"
-                fc_parts.append(
-                    f"{cur}drawtext=text='{esc_drawtext(raw_lines[0])}':{style}"
-                    f":x={x}:y={y_base}:enable='{en}'{lbl}")
-                cur = lbl
+                if tc.get("animIn") in ("typewriter", "letters"):
+                    # máquina de escrever: prefixos progressivos (máx. 30 filtros)
+                    txt = raw_lines[0]
+                    nch = max(1, len(txt))
+                    n_chunks = min(nch, 30)
+                    step = max(0.03, min(0.15, float(tc["dur"]) / nch))
+                    for k in range(n_chunks):
+                        n_show = max(1, int(round((k + 1) * nch / n_chunks)))
+                        t0 = float(tc["start"]) + k * step
+                        en_k = f"between(t,{t0:.2f},{float(tc['start']) + float(tc['dur']):.2f})"
+                        lbl = f"[tx{j}w{k}]"
+                        fc_parts.append(
+                            f"{cur}drawtext=text='{esc_drawtext(txt[:n_show])}':{style}"
+                            f":x={x}:y={y_base}:enable='{en_k}'{lbl}")
+                        cur = lbl
+                else:
+                    lbl = f"[tx{j}]"
+                    fc_parts.append(
+                        f"{cur}drawtext=text='{esc_drawtext(raw_lines[0])}':{style}"
+                        f":x={x}:y={y_base}:enable='{en}'{lbl}")
+                    cur = lbl
 
         fc_parts.append(f"{cur}format=yuv420p[vout]")
         vmap = "[vout]"
+
+    # ---------- ducking automático (música baixa com a fala) ----------
+    if duck_labels:
+        key_ins = []
+        for i, l in enumerate(v_audio_labels):
+            a2, k2 = f"[va{i}]", f"[vk{i}]"
+            fc_parts.append(f"{l}asplit=2{a2}{k2}")
+            for jx, ax in enumerate(alabels):
+                if ax == l:
+                    alabels[jx] = a2
+            key_ins.append(k2)
+        if len(key_ins) == 1:
+            key = key_ins[0]
+        else:
+            fc_parts.append("".join(key_ins) +
+                            f"amix=inputs={len(key_ins)}:duration=longest:normalize=0[spk]")
+            if len(duck_labels) > 1:
+                fc_parts.append(f"[spk]asplit={len(duck_labels)}"
+                                + "".join(f"[dk{i}]" for i in range(len(duck_labels))))
+                key = None
+            else:
+                key = "[spk]"
+        for i, l in enumerate(duck_labels):
+            klab = f"[dk{i}]" if key is None else key
+            fc_parts.append(
+                f"{l}{klab}sidechaincompress=threshold=0.02:ratio=8:"
+                f"attack=20:release=400[mus{i}]")
+            alabels.append(f"[mus{i}]")
 
     # ---------- mix de áudio ----------
     if alabels:
@@ -484,7 +675,7 @@ def _timeline_total(tl: dict) -> float:
     if v:
         starts = video_layout_starts(v)
         total = starts[-1] + float(v[-1]["dur"])
-    for c in tl.get("audio", []) + tl.get("text", []):
+    for c in tl.get("audio", []) + tl.get("text", []) + tl.get("overlay", []):
         total = max(total, float(c.get("start", 0)) + float(c["dur"]))
     return max(total, 1.0)
 

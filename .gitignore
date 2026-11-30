@@ -5,3 +5,8 @@ vibecut/backend/media/*
 !vibecut/backend/media/.gitkeep
 vibecut/backend/renders/*
 !vibecut/backend/renders/.gitkeep
+
+# modelos/wasm grandes: ficam em frontend/public (o backend serve-os também)
+vibecut/frontend/dist/models/
+vibecut/frontend/dist/mediapipe/
+vibecut/backend/sfx/_meta.json

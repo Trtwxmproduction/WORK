@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { api } from '../api'
 import { FILTER_PRESETS, filterString } from './Preview'
-import { TClip, VClip, AClip } from '../types'
+import { TClip, VClip, AClip, OClip } from '../types'
+import { BeautySliders } from './BeautyPanel'
 
-const FONTS = ['Montserrat', 'Poppins ExtraBold', 'Bebas Neue', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
+const FONTS = ['SF Pro Display', 'SF Pro Rounded', 'New York', 'Montserrat', 'Poppins ExtraBold', 'Bebas Neue', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
 
 /** Curvas de cor — mesmos nomes do backend (CURVE_PRESETS). */
 const CURVES: [string, string][] = [
@@ -13,6 +14,7 @@ const CURVES: [string, string][] = [
   ['fade', 'Fade suave (leitoso)'],
   ['contraste', 'Contraste suave'],
   ['sombraLift', 'Sombras levantadas'],
+  ['log', '🎞 LOG → Rec.709 (cor real)'],
 ]
 
 /** Todas as transições xfade do FFmpeg (backend: XFADES). */
@@ -63,6 +65,12 @@ const TEXT_STYLES: Record<string, { label: string; p: Partial<TClip> }> = {
   tiktokgold: { label: '💰 TikTok Gold', p: { color: '#ffe23e', bg: true, bgColor: '#0b0b0b', bgAlpha: 0.75, bold: true, font: 'Poppins ExtraBold', size: 64, animIn: 'pop', fadeIn: 0.25, fadeOut: 0.2 } },
   impacto: { label: '⚡ Título Impacto', p: { color: '#ffffff', bg: false, bold: true, font: 'Bebas Neue', size: 88, y: 0.42, animIn: 'slide', fadeIn: 0.4, fadeOut: 0.35 } },
   legenda: { label: '💬 Legenda limpa', p: { color: '#ffffff', bg: true, bgColor: '#0b0b0b', bgAlpha: 0.55, bold: true, font: 'Montserrat', size: 46, y: 0.85, animIn: 'slide', fadeIn: 0.15, fadeOut: 0.15 } },
+  // ---- Apple + Liquid Glass ----
+  appleGlass: { label: '🫧 Liquid Glass', p: { color: '#ffffff', bg: true, glass: true, bgColor: '#1c1c1e', bgAlpha: 0.28, bgRadius: 16, borderColor: '#ffffff', borderAlpha: 0.45, bold: false, font: 'SF Pro Display', size: 46, y: 0.85, animIn: 'pop', fadeIn: 0.3, fadeOut: 0.3 } },
+  appleSF: { label: ' Apple SF', p: { color: '#ffffff', bg: true, glass: true, bgColor: '#1c1c1e', bgAlpha: 0.38, bgRadius: 12, borderColor: '#ffffff', borderAlpha: 0.3, bold: false, font: 'SF Pro Display', size: 44, y: 0.86, animIn: 'slide', fadeIn: 0.2, fadeOut: 0.2 } },
+  appleRounded: { label: '⭕ SF Rounded', p: { color: '#f5f5f7', bg: true, glass: true, bgColor: '#1c1c1e', bgAlpha: 0.42, bgRadius: 18, borderColor: '#ffffff', borderAlpha: 0.25, bold: true, font: 'SF Pro Rounded', size: 46, y: 0.86, animIn: 'pop', fadeIn: 0.25, fadeOut: 0.25 } },
+  appleTitle: { label: '🅰 Título Apple', p: { color: '#ffffff', bg: false, bold: true, font: 'SF Pro Display', size: 84, y: 0.42, animIn: 'pop', fadeIn: 0.5, fadeOut: 0.5 } },
+  maquina: { label: '⌨ Máquina de escrever', p: { color: '#f5f5f7', bg: false, bold: false, font: 'SF Pro Text', size: 48, animIn: 'typewriter', fadeIn: 1.2, fadeOut: 0.3 } },
 }
 
 export default function Inspector() {
@@ -77,7 +85,8 @@ export default function Inspector() {
         <h3>Projeto</h3>
         <label className="field">
           <span>Proporção</span>
-          <select value={tl.aspect} onChange={(e) => useStore.getState().setAspect(e.target.value as any)}>
+          <select value={tl.aspect} onChange={(e) => useStore.getState().setAspect(e.target.value as any)}
+            aria-label="Proporção do projeto" data-testid="inspector-aspect">
             <option value="16:9">16:9 — YouTube</option>
             <option value="9:16">9:16 — Reels/TikTok</option>
             <option value="1:1">1:1 — Quadrado</option>
@@ -104,7 +113,8 @@ export default function Inspector() {
 
         <Row label={`Velocidade: ${c.speed.toFixed(2)}×`}>
           <input type="range" min={0.25} max={4} step={0.05} value={c.speed}
-            onChange={(e) => useStore.getState().patchClip('video', c.id, { speed: +e.target.value }, false)} />
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { speed: +e.target.value }, false)}
+            aria-label="Velocidade do clip" data-testid="inspector-speed" />
         </Row>
         <div className="btnrow">
           {[0.5, 1, 1.5, 2].map((sp) => (
@@ -115,11 +125,13 @@ export default function Inspector() {
 
         <Row label={`Volume: ${Math.round(c.volume * 100)}%`}>
           <input type="range" min={0} max={1.5} step={0.05} value={c.volume}
-            onChange={(e) => useStore.getState().patchClip('video', c.id, { volume: +e.target.value }, false)} />
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { volume: +e.target.value }, false)}
+            aria-label="Volume do clip" data-testid="inspector-volume" />
         </Row>
         <label className="chk">
           <input type="checkbox" checked={c.muted}
-            onChange={(e) => useStore.getState().patchClip('video', c.id, { muted: e.target.checked })} />
+            onChange={(e) => useStore.getState().patchClip('video', c.id, { muted: e.target.checked })}
+            aria-label="Silenciar clip" data-testid="inspector-muted" />
           Silenciar
         </label>
 
@@ -260,6 +272,19 @@ export default function Inspector() {
         <Row label={`Remoção de ruído de vídeo: ${Math.round((filters.vDenoise ?? 0) * 100)}%`}>
           <input type="range" min={0} max={1} step={0.05} value={filters.vDenoise ?? 0} onChange={(e) => setF('vDenoise', +e.target.value)} />
         </Row>
+        <h4>💄 Beleza (pele e rosto)</h4>
+        <BeautySliders clip={c} />
+        <h4>Nitidez e grão</h4>
+        <Row label={`🎞 Nitidez: ${Math.round(filters.sharpness ?? 0)}`}>
+          <input type="range" min={0} max={100} step={1} value={filters.sharpness ?? 0}
+            onChange={(e) => setF('sharpness', +e.target.value)}
+            aria-label="Nitidez do vídeo (unsharp)" data-testid="filter-sharpness" />
+        </Row>
+        <Row label={`Grão de filme: ${Math.round(filters.grain ?? 0)}`}>
+          <input type="range" min={0} max={100} step={1} value={filters.grain ?? 0}
+            onChange={(e) => setF('grain', +e.target.value)}
+            aria-label="Grão de filme" data-testid="filter-grain" />
+        </Row>
         <label className="chk">
           <input type="checkbox" checked={!!(c as any).denoise}
             onChange={(e) => useStore.getState().patchClip('video', c.id, { denoise: e.target.checked } as any)} />
@@ -350,6 +375,92 @@ export default function Inspector() {
           <input type="range" min={0} max={3} step={0.1} value={c.fadeOut}
             onChange={(e) => useStore.getState().patchClip('audio', c.id, { fadeOut: +e.target.value }, false)} />
         </Row>
+        <label className="chk" data-testid="audio-duck-wrap">
+          <input type="checkbox" data-testid="audio-duck" aria-label="Ducking automático — baixa a música quando há fala"
+            checked={!!(c as any).duck}
+            onChange={(e) => useStore.getState().patchClip('audio', c.id, { duck: e.target.checked } as any)} />
+          🎚 Ducking automático (baixa com a fala)
+        </label>
+      </div>
+    )
+  }
+
+  if (sel.kind === 'overlay') {
+    const c = tl.overlay.find((x) => x.id === sel.id) as OClip | undefined
+    if (!c) return null
+    const asset = assetOf(c.assetId)
+    return (
+      <div className="inspector">
+        <h3>📌 {asset?.name || 'sobreposição'}</h3>
+        <Row label={`Escala: ${Math.round(c.scale * 100)}%`}>
+          <input type="range" min={0.05} max={1} step={0.05} value={c.scale}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { scale: +e.target.value }, false)}
+            aria-label="Escala da sobreposição" data-testid="overlay-scale" />
+        </Row>
+        <Row label={`Posição X: ${Math.round(c.x * 100)}%`}>
+          <input type="range" min={0} max={1} step={0.01} value={c.x}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { x: +e.target.value }, false)}
+            aria-label="Posição horizontal da sobreposição" data-testid="overlay-x" />
+        </Row>
+        <Row label={`Posição Y: ${Math.round(c.y * 100)}%`}>
+          <input type="range" min={0} max={1} step={0.01} value={c.y}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { y: +e.target.value }, false)}
+            aria-label="Posição vertical da sobreposição" data-testid="overlay-y" />
+        </Row>
+        <label className="chk" data-testid="overlay-muted-wrap">
+          <input type="checkbox" data-testid="overlay-muted" aria-label="Silenciar áudio da sobreposição"
+            checked={c.muted}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { muted: e.target.checked })} />
+          🔇 Silenciar áudio do overlay
+        </label>
+        {!c.muted && (
+          <Row label={`Volume: ${Math.round(c.volume * 100)}%`}>
+            <input type="range" min={0} max={1.5} step={0.05} value={c.volume}
+              onChange={(e) => useStore.getState().patchClip('overlay', c.id, { volume: +e.target.value }, false)}
+              aria-label="Volume da sobreposição" data-testid="overlay-volume" />
+          </Row>
+        )}
+        <label className="chk" data-testid="overlay-chroma-wrap">
+          <input type="checkbox" data-testid="overlay-chroma" aria-label="Chroma key — remover fundo verde"
+            checked={!!c.chroma}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, {
+              chroma: e.target.checked ? { color: '#00b140', similarity: 0.2, blend: 0.1 } : null,
+            } as any)} />
+          🟢 Chroma key (fundo verde)
+        </label>
+        {c.chroma && (
+          <>
+            <label className="field"><span>Cor do fundo</span>
+              <input type="color" data-testid="overlay-chroma-color" aria-label="Cor do fundo para remover"
+                value={c.chroma.color}
+                onChange={(e) => useStore.getState().patchClip('overlay', c.id, {
+                  chroma: { ...c.chroma!, color: e.target.value },
+                } as any)} />
+            </label>
+            <Row label={`Tolerância: ${c.chroma.similarity.toFixed(2)}`}>
+              <input type="range" min={0.01} max={1} step={0.01} value={c.chroma.similarity}
+                onChange={(e) => useStore.getState().patchClip('overlay', c.id, {
+                  chroma: { ...c.chroma!, similarity: +e.target.value },
+                } as any)} aria-label="Tolerância do chroma key" data-testid="overlay-chroma-similarity" />
+            </Row>
+            <Row label={`Suavização: ${c.chroma.blend.toFixed(2)}`}>
+              <input type="range" min={0} max={1} step={0.01} value={c.chroma.blend}
+                onChange={(e) => useStore.getState().patchClip('overlay', c.id, {
+                  chroma: { ...c.chroma!, blend: +e.target.value },
+                } as any)} aria-label="Suavização da borda do chroma key" data-testid="overlay-chroma-blend" />
+            </Row>
+          </>
+        )}
+        <Row label={`Fade entrada: ${c.fadeIn.toFixed(1)}s`}>
+          <input type="range" min={0} max={3} step={0.1} value={c.fadeIn}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { fadeIn: +e.target.value }, false)}
+            aria-label="Fade de entrada da sobreposição" />
+        </Row>
+        <Row label={`Fade saída: ${c.fadeOut.toFixed(1)}s`}>
+          <input type="range" min={0} max={3} step={0.1} value={c.fadeOut}
+            onChange={(e) => useStore.getState().patchClip('overlay', c.id, { fadeOut: +e.target.value }, false)}
+            aria-label="Fade de saída da sobreposição" />
+        </Row>
       </div>
     )
   }
@@ -376,8 +487,18 @@ export default function Inspector() {
       </label>
       <Row label={`Tamanho: ${c.size}`}>
         <input type="range" min={20} max={160} step={2} value={c.size}
-          onChange={(e) => useStore.getState().patchClip('text', c.id, { size: +e.target.value }, false)} />
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { size: +e.target.value }, false)}
+          aria-label="Tamanho do texto" data-testid="text-size" />
       </Row>
+      <div className="btnrow">
+        <button className="btn tiny" data-testid="text-size-down" aria-label="Diminuir tamanho da legenda"
+          onClick={() => useStore.getState().patchClip('text', c.id, { size: Math.max(20, c.size - 4) }, false)}>A−</button>
+        <button className="btn tiny" data-testid="text-size-up" aria-label="Aumentar tamanho da legenda"
+          onClick={() => useStore.getState().patchClip('text', c.id, { size: Math.min(160, c.size + 4) }, false)}>A+</button>
+        <span className="hint" style={{ alignSelf: 'center' }}>
+          {c.size <= 44 ? 'subtle' : c.size >= 90 ? 'grande' : 'equilibrado'}
+        </span>
+      </div>
       <div className="btnrow">
         <label className="field"><span>Cor</span>
           <input type="color" value={c.color} onChange={(e) => useStore.getState().patchClip('text', c.id, { color: e.target.value })} />
@@ -392,6 +513,17 @@ export default function Inspector() {
       <label className="chk">
         <input type="checkbox" checked={c.bg} onChange={(e) => useStore.getState().patchClip('text', c.id, { bg: e.target.checked })} /> Fundo
       </label>
+      <label className="chk">
+        <input type="checkbox" checked={!!c.glass} aria-label="Efeito Liquid Glass"
+          data-testid="text-glass"
+          onChange={(e) => useStore.getState().patchClip('text', c.id, { glass: e.target.checked, bg: e.target.checked ? true : c.bg })} /> 🫧 Liquid Glass
+      </label>
+      {c.glass && (
+        <Row label={`Arredondamento: ${c.bgRadius ?? 14}px`}>
+          <input type="range" min={0} max={40} step={2} value={c.bgRadius ?? 14}
+            onChange={(e) => useStore.getState().patchClip('text', c.id, { bgRadius: +e.target.value }, false)} />
+        </Row>
+      )}
       {c.bg && (
         <div className="btnrow">
           <label className="field"><span>Cor do fundo</span>
@@ -405,10 +537,12 @@ export default function Inspector() {
       )}
       <h4>Animação</h4>
       <label className="field"><span>Entrada</span>
-        <select value={c.animIn || 'fade'} onChange={(e) => useStore.getState().patchClip('text', c.id, { animIn: e.target.value } as any)}>
+        <select value={c.animIn || 'fade'} onChange={(e) => useStore.getState().patchClip('text', c.id, { animIn: e.target.value } as any)} data-testid="text-anim-in" aria-label="Animação de entrada do texto">
           <option value="fade">Fade</option>
           <option value="slide">Deslizar de baixo</option>
           <option value="pop">Pop (saltar)</option>
+          <option value="typewriter">Máquina de escrever</option>
+          <option value="none">Nenhuma</option>
         </select>
       </label>
       <label className="field"><span>Saída</span>

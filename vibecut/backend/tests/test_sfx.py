@@ -16,12 +16,28 @@ def test_sfx_list_tem_efeitos():
     r = client.get("/api/sfx")
     assert r.status_code == 200
     items = r.json()
-    assert len(items) >= 5
+    assert len(items) >= 80
     names = {i["name"] for i in items}
     assert {"whoosh", "pop", "impact"} <= names
+    assert "camara_disparo" in names
+    assert "passos_salto_alto_asfalto" in names
+    assert "mar_ondas_suave" in names
     for i in items:
         assert i["duration"] > 0
+        assert i["category"]
         assert i["url"].startswith("/api/sfx/preview/")
+
+
+def test_sfx_categorias():
+    items = client.get("/api/sfx").json()
+    cats = {i["category"] for i in items}
+    assert "📷 Câmara" in cats
+    assert "🚶 Passos e corpo" in cats
+    assert "🚗 Veículos" in cats
+    assert "🌊 Natureza" in cats
+    assert "🔥 Fogo" in cats
+    assert "💥 Impactos" in cats
+    assert len(cats) >= 10
 
 
 def test_sfx_preview_200():

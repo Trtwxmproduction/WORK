@@ -7,6 +7,7 @@ export type Asset = {
   duration: number
   width: number
   height: number
+  hasVideo: boolean
   hasAudio: boolean
 }
 
@@ -49,6 +50,8 @@ export type VClip = {
   animDur?: number
   /** retoque de pele: oval de suavização (frações do frame; r = fração da altura) */
   retouch?: { strength: number; x: number; y: number; r: number }
+  /** beleza fase 1 (WebGL): retouch/glow/sharpen 0..100; brightness/contrast 0..100 (50 = neutro); warmth 0..100 */
+  beauty?: Beauty
   /** reproduzir ao contrário (reverso) */
   reverse?: boolean
   /** estabilização vidstab: força usada na análise (baixa|media|alta) */
@@ -88,9 +91,66 @@ export type TClip = {
   fadeOut: number
   animIn: string
   animOut: string
+  glass?: boolean
+  bgRadius?: number
+  borderColor?: string
+  borderAlpha?: number
+  /** texto vertical (letras empilhadas, ex.: lateral do frame) */
+  vertical?: boolean
+  /** reflexo espelhado por baixo do título */
+  flipY?: boolean
+  /** espaçamento entre letras (fração do tamanho da fonte) */
+  tracking?: number
+  /** gráfico editorial em vez de texto: moldura, mira, linha ou círculo */
+  graphic?: 'frame' | 'brackets' | 'line' | 'circle'
 }
 
-export type Clip = VClip | AClip | TClip
+export type Beauty = {
+  retouch: number
+  glow: number
+  sharpen: number
+  brightness: number
+  contrast: number
+  warmth: number
+  // fase 2 — rosto e maquilhagem (0..100)
+  slim: number
+  jaw: number
+  eyeSize: number
+  noseW: number
+  lipFull: number
+  lipTint: number
+  blush: number
+  shadow: number
+}
+
+export const BEAUTY_DEFAULT: Beauty = {
+  retouch: 0, glow: 0, sharpen: 0, brightness: 50, contrast: 50, warmth: 0,
+  slim: 0, jaw: 0, eyeSize: 0, noseW: 0, lipFull: 0,
+  lipTint: 0, blush: 0, shadow: 0,
+}
+
+export type Chroma = { color: string; similarity: number; blend: number }
+
+export type OClip = {
+  id: string
+  kind: 'overlay'
+  assetId: string
+  start: number
+  dur: number
+  srcIn: number
+  speed: number
+  x: number // 0..1 posição do centro (fração da largura)
+  y: number // 0..1 posição do centro (fração da altura)
+  scale: number // 0.05..1 — largura do overlay como fração do frame
+  muted: boolean
+  volume: number
+  fadeIn: number
+  fadeOut: number
+  fit: 'cover' | 'contain'
+  chroma?: Chroma | null
+}
+
+export type Clip = VClip | AClip | TClip | OClip
 
 export type Timeline = {
   fps: number
@@ -98,9 +158,11 @@ export type Timeline = {
   video: VClip[]
   audio: AClip[]
   text: TClip[]
+  overlay: OClip[]
 }
 
-export type Selection = { kind: 'video' | 'audio' | 'text'; id: string } | null
+export type SelKind = 'video' | 'audio' | 'text' | 'overlay'
+export type Selection = { kind: SelKind; id: string } | null
 
 export const ASPECT_SIZES: Record<string, [number, number]> = {
   '16:9': [1280, 720],
@@ -112,7 +174,7 @@ export const ASPECT_SIZES: Record<string, [number, number]> = {
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
 export function emptyTimeline(): Timeline {
-  return { fps: 30, aspect: '16:9', video: [], audio: [], text: [] }
+  return { fps: 30, aspect: '16:9', video: [], audio: [], text: [], overlay: [] }
 }
 
 /** Duração de transição efetiva entre clip i e i+1. */
@@ -141,7 +203,8 @@ export function timelineDuration(tl: Timeline): number {
   const v = videoLayout(tl.video).total
   const a = tl.audio.reduce((m, c) => Math.max(m, c.start + c.dur), 0)
   const t = tl.text.reduce((m, c) => Math.max(m, c.start + c.dur), 0)
-  return Math.max(v, a, t, 0)
+  const o = tl.overlay.reduce((m, c) => Math.max(m, c.start + c.dur), 0)
+  return Math.max(v, a, t, o, 0)
 }
 
 export function fmtTime(s: number): string {

@@ -65,12 +65,18 @@ body {
   display: flex; align-items: center; justify-content: center;
   background: #060709; min-width: 0; min-height: 0; position: relative;
 }
-.preview-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; padding: 10px; }
+.preview-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; padding: 10px; position: relative; }
 .preview-stage { display: flex; align-items: center; justify-content: center; height: 100%; width: 100%; min-height: 0; }
 .preview-stage canvas {
   max-width: 100%; max-height: calc(100vh - 220px);
   border-radius: 6px; background: #000; box-shadow: 0 4px 30px rgba(0,0,0,0.6);
+  touch-action: none; /* gestos de arrastar/pinça no texto — o browser não faz scroll/zoom */
 }
+.gesture-hint {
+  font-size: 12px; color: var(--dim); text-align: center;
+  padding: 2px 10px; user-select: none; -webkit-user-select: none;
+}
+@media (pointer: fine) { .gesture-hint { display: none; } }
 .preview-controls { display: flex; align-items: center; gap: 10px; }
 .time { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 13px; }
 .res { color: var(--dim); font-size: 11px; }
@@ -215,8 +221,58 @@ body {
 .ai-changes p { margin: 2px 0; }
 
 .stab-on { color: #3ddc84; font-size: 12px; margin: 4px 0; }
+
+/* ---------- botão herói + modal dos templates editoriais 9:16 ---------- */
+.btn.tpl-hero {
+  background: linear-gradient(120deg, #0e2a44 0%, #123a5e 45%, #9fd8ff 130%);
+  color: #eaf6ff;
+  border: 1px solid rgba(159, 216, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(159, 216, 255, 0.12), 0 4px 18px rgba(60, 140, 210, 0.35);
+  font-weight: 700; letter-spacing: 0.04em;
+}
+.btn.tpl-hero:hover { filter: brightness(1.18); }
+.mobile-tabs .btn.tpl-hero { flex: 1; padding: 10px 4px; font-size: 13px; }
+.modal.fashion { width: min(860px, 96vw); max-height: 88vh; overflow: auto; }
+.fashion-tag {
+  font-size: 11px; vertical-align: middle; margin-left: 6px; padding: 2px 8px;
+  border-radius: 999px; background: rgba(159, 216, 255, 0.16);
+  border: 1px solid rgba(159, 216, 255, 0.45); letter-spacing: 0.08em;
+}
+.fashion-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px; margin: 10px 0;
+}
+.fashion-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  text-align: left; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12);
+  color: inherit;
+}
+.fashion-card:hover { background: rgba(159, 216, 255, 0.1); border-color: rgba(159, 216, 255, 0.45); }
+.fashion-card.active { border-color: #9fd8ff; background: rgba(159, 216, 255, 0.16); }
+.fashion-num { font-size: 11px; opacity: 0.6; letter-spacing: 0.12em; }
+.fashion-name { font-weight: 700; font-size: 14px; }
+.fashion-desc { font-size: 12px; opacity: 0.72; }
+@media (max-width: 640px) {
+  .fashion-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .fashion-card { padding: 8px; }
+  .fashion-name { font-size: 12.5px; }
+  .fashion-desc { font-size: 11px; }
+}
+
 .sfx-title { margin: 10px 0 6px; font-size: 13px; opacity: 0.9; }
-.sfx-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.sfx-cats { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+.sfx-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05);
+  color: inherit; border-radius: 999px; font-size: 11px; padding: 2px 9px; cursor: pointer;
+}
+.sfx-chip.active { background: rgba(120, 170, 255, 0.28); border-color: rgba(120, 170, 255, 0.6); }
+.sfx-search {
+  width: 100%; box-sizing: border-box; margin-bottom: 6px; padding: 5px 8px;
+  border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.25); color: inherit; font-size: 12px;
+}
+.sfx-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
 .sfx-item {
   display: flex; align-items: center; gap: 8px;
   padding: 4px 6px; border-radius: 8px;
@@ -228,6 +284,76 @@ body {
 
 /* ---------------- Timeline estilo Premiere ---------------- */
 .tl-body { display: flex; min-width: 0; }
+
+/* ---------- beleza (appearance fase 1) ---------- */
+.beauty-rail {
+  flex: 0 0 auto; width: 64px; display: flex; flex-direction: column; align-items: center;
+  gap: 4px; padding: 6px 4px; overflow-y: auto; border-right: 1px solid var(--line);
+  position: relative; user-select: none;
+}
+.beauty-rail-title { font-size: 10px; color: var(--accent); font-weight: 700; letter-spacing: 0.5px; }
+.beauty-tool {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: none; border: 1px solid transparent; border-radius: 10px; padding: 4px 2px;
+  cursor: pointer; color: var(--dim); font-size: 9px; width: 56px;
+}
+.beauty-tool:hover { background: rgba(255,255,255,0.06); }
+.beauty-tool.active { border-color: var(--accent); color: var(--fg); }
+.beauty-tool svg { border-radius: 50%; }
+.beauty-panel {
+  position: absolute; left: 68px; bottom: 10px; width: 250px; z-index: 40;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.55);
+  display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto;
+}
+.beauty-panel-head { display: flex; align-items: center; justify-content: space-between; }
+.beauty-row { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.beauty-row input { width: 100%; }
+.beauty-panel .btnrow { display: flex; gap: 6px; }
+.beauty-panel .btnrow .btn { flex: 1; }
+.beauty-panel .hint { margin: 2px 0 0; }
+.beauty-group { margin: 8px 0 2px; font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; }
+.beauty-tool-glyph {
+  width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #3b4b61, #141c26); color: #ffe0d0; font-size: 13px; font-weight: 700;
+}
+
+/* carrossel de slides automáticos (barra de baixo da timeline) */
+.beauty-carousel {
+  border-top: 1px solid var(--line); background: var(--panel); user-select: none;
+}
+.beauty-slides {
+  display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+.beauty-slides::-webkit-scrollbar { display: none; }
+.beauty-page {
+  flex: 0 0 100%; scroll-snap-align: start; display: flex; align-items: center;
+  gap: 10px; padding: 8px 14px; overflow-x: auto;
+}
+.beauty-page-title {
+  flex: 0 0 auto; font-size: 10px; font-weight: 700; color: var(--accent);
+  text-transform: uppercase; letter-spacing: 0.6px; writing-mode: vertical-rl; transform: rotate(180deg);
+}
+.beauty-card {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  background: none; border: 1px solid transparent; border-radius: 10px; padding: 4px 8px;
+  cursor: pointer; color: var(--dim); font-size: 10px; min-width: 58px;
+}
+.beauty-card:hover { background: rgba(255,255,255,0.06); }
+.beauty-card.active { border-color: var(--accent); color: var(--fg); }
+.beauty-card svg, .beauty-card .beauty-tool-glyph { border-radius: 50%; }
+.beauty-card-name { font-weight: 600; }
+.beauty-card-val { font-size: 9px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.beauty-dots {
+  display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 0 6px;
+}
+.beauty-dot { width: 8px; height: 8px; border-radius: 50%; border: none; background: rgba(255,255,255,0.22); cursor: pointer; padding: 0; }
+.beauty-dot.on { background: var(--accent); }
+.beauty-dot-arrow {
+  background: none; border: none; color: var(--dim); font-size: 16px; line-height: 1;
+  cursor: pointer; padding: 0 6px;
+}
 .tl-heads { flex: 0 0 auto; width: 88px; border-right: 1px solid var(--line); user-select: none; }
 .thead {
   display: flex; align-items: center; gap: 6px; padding: 0 8px;
@@ -255,3 +381,60 @@ body {
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 @media (max-width: 899px) { .tl-heads { width: 64px; } }
+
+/* ---- badges de faixas (V/A) + erros de preview + verificação de export ---- */
+.stream-badge {
+  position: absolute; right: 4px; bottom: 3px;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.5px;
+  color: var(--dim); border: 1px solid var(--line); border-radius: 4px;
+  padding: 0 4px; background: rgba(0, 0, 0, 0.45); pointer-events: none;
+}
+.clip.audio .stream-badge { top: 3px; }
+.tag.mute { opacity: 0.55; }
+.preview-errors {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: 64px; background: rgba(120, 20, 20, 0.92); color: #fff;
+  border-radius: 10px; padding: 8px 14px; font-size: 12px;
+  max-width: 80%; z-index: 5; pointer-events: none;
+}
+.preview-errors p { margin: 2px 0; }
+.export-verify {
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 12px; margin: 8px 0; font-size: 12px;
+}
+.export-verify p { margin: 3px 0; }
+
+/* ---- info do clip selecionado (estilo Final Cut) ---- */
+.tl-info {
+  margin-left: auto; font-size: 11px; color: var(--muted);
+  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line);
+  border-radius: 8px; padding: 3px 10px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; max-width: 46%;
+}
+.tl-info b { color: var(--accent); margin-right: 6px; }
+
+/* ---- cabeças de trilha com papéis coloridos (FCP roles) ---- */
+.thead .tk { border-radius: 4px; padding: 0 5px; font-weight: 700; }
+.thead.role-video .tk { background: rgba(0, 122, 255, 0.22); color: #6db3ff; }
+.thead.role-audio .tk { background: rgba(48, 209, 88, 0.2); color: #6fe08a; }
+.thead.role-text .tk { background: rgba(191, 90, 242, 0.22); color: #cf9bff; }
+.thead.role-overlay .tk { background: rgba(255, 159, 10, 0.22); color: #ffc46b; }
+.clip.overlay { background: #3d2c14; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.clip.overlay .stream-badge { top: 3px; }
+.offline-badge { font-size: 11px; color: #6fe08a; border: 1px solid rgba(48, 209, 88, 0.35); border-radius: 6px; padding: 2px 8px; }
+
+/* ---- narração: cartas de personagens (6 vozes PT-PT) ---- */
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.modal-head h2 { margin: 0; font-size: 16px; }
+.voice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.voice-card {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  background: rgba(255,255,255,0.03); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 6px; cursor: pointer; color: var(--text, #eee);
+}
+.voice-card.active { border-color: var(--accent); background: rgba(0,122,255,0.12); }
+.voice-card:hover { border-color: var(--accent); }
+.voice-photo { border-radius: 50%; background: #1c1c1e; }
+.voice-name { font-weight: 700; font-size: 13px; }
+.voice-desc { font-size: 10px; color: var(--dim); }
+@media (max-width: 720px) { .voice-grid { grid-template-columns: repeat(2, 1fr); } }
