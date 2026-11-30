@@ -37,6 +37,14 @@ def health():
 # ficheiros de mídia (com suporte a Range para o seek do <video>)
 app.mount("/media/files", StaticFiles(directory=str(MEDIA_DIR)), name="media-files")
 
+# assets pesados do frontend vivem em frontend/public (modelo + wasm do face
+# tracking) e são servidos mesmo que o dist não os tenha (evita duplicação)
+pub = Path(__file__).resolve().parents[2] / "frontend" / "public"
+for sub in ("models", "mediapipe"):
+    d = pub / sub
+    if d.exists():
+        app.mount(f"/{sub}", StaticFiles(directory=str(d)), name=f"{sub}-pub")
+
 # frontend compilado (frontend/dist) — se existir, servimos tudo num só porto
 # NOTA: tem de ficar DEPOIS das rotas /api/* (o mount "/" intercepta tudo)
 dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"

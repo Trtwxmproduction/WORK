@@ -284,7 +284,7 @@ Em `clip/update` → `patch.filters` (qualquer clip de vídeo):
 - balanço de brancos: `"temperature"`, `"tint"` (−100..100) e `"autoWB"`
   (gray-world)
 
-### Beleza (appearance fase 1 — retoque de pele)
+### Beleza (appearance fases 1–2 — retoque de pele e rosto)
 
 Em `clip/update` → `patch.beauty` (clip de vídeo; todos os valores 0..100):
 - `"retouch"` — suavização de pele limitada por máscara YCbCr (preserva olhos/boca)
@@ -292,9 +292,16 @@ Em `clip/update` → `patch.beauty` (clip de vídeo; todos os valores 0..100):
 - `"sharpen"` — nitidez (mesmo unsharp do export)
 - `"brightness"` / `"contrast"` — 50 = neutro
 - `"warmth"` — 0 = frio, 100 = quente
+- Fase 2 (rosto, deteção local MediaPipe até 3 rostos, remodelação máx. ±8%):
+  `"slim"` (afinar rosto), `"jaw"` (mandíbula), `"eyeSize"` (olhos),
+  `"noseW"` (nariz), `"lipFull"` (lábios)
+- Fase 2 (maquilhagem): `"lipTint"`, `"blush"`, `"shadow"`
 
 A preview usa um passe WebGL com a mesma máscara de pele do export FFmpeg
-(gblur + geq + maskedmerge). Estado exposto em `state` → `tracks[].clips[].beauty`.
+(gblur + geq + maskedmerge). **Nota:** os parâmetros de rosto/maquilhagem da
+fase 2 são pré-visualização apenas (o export FFmpeg por ficheiro não replica
+warps por rosto; o export frame-a-frame com landmarks em cache entra na fase 4).
+Estado exposto em `state` → `tracks[].clips[].beauty`.
 
 ```json
 {"op": "clip/update", "clipId": "c1",

@@ -120,16 +120,27 @@ narrar (inglês, espanhol, francês, alemão, italiano, neerlandês — traduç�
 offline via Argos). A síntese usa voz neural (edge-tts) e precisa de internet;
 sem rede aparece uma mensagem clara.
 
-## ✨ Beleza (appearance) — fase 1
+## ✨ Beleza (appearance) — fases 1 e 2
 
 Coluna de ferramentas **à esquerda da timeline**, cada uma com a sua miniatura
 ilustrativa (SVG original): **Retoque** (suavização de pele com máscara YCbCr
 que preserva olhos e boca), **Brilho** (glow nos realces), **Nitidez**,
-**Luminosidade**, **Contraste** e **Calor**. Toca numa ferramenta para aplicar
-um valor sugerido e abre o painel com sliders 0–100 + botão **👁 Antes/Depois**
-(manter premido para comparar). Tudo não destrutivo: guardado no clip,
-suportado por undo/redo e com render idêntico na exportação (FFmpeg).
-Preview com passe WebGL; sem WebGL, fallback 2D automático.
+**Luminosidade**, **Contraste**, **Calor** — e, na fase 2, ferramentas de
+**Rosto**: Fino, Mandíbula, Olhos, Nariz, Boca + **Maquilhagem**: Tinte lábios,
+Blush e Sombra.
+
+**Fase 2 — face tracking local (MediaPipe, offline)**: deteção de até 3 rostos
+no telemóvel/desktop (modelo + WASM servidos localmente, sem CDN), marcos
+suavizados com filtro One Euro (sem tremores), máscara oval por rosto com
+feather (a pele só suaviza dentro do rosto) e remodelação natural limitada a
+±8%. Sem rosto detetado, os efeitos de rosto saltam sem cintilação.
+
+Toca numa ferramenta para aplicar um valor sugerido e abre o painel com
+sliders 0–100 + botão **👁 Antes/Depois** (manter premido para comparar). Tudo
+não destrutivo: guardado no clip, suportado por undo/redo. Os parâmetros da
+fase 1 têm render idêntico na exportação (FFmpeg); os de rosto/maquilhagem da
+fase 2 são preview (export frame-a-frame na fase 4). Preview com passe WebGL;
+sem WebGL, fallback 2D automático.
 
 ## 🎞 Cor e imagem pro
 

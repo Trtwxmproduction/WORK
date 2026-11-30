@@ -262,6 +262,11 @@ body {
 .beauty-panel .btnrow { display: flex; gap: 6px; }
 .beauty-panel .btnrow .btn { flex: 1; }
 .beauty-panel .hint { margin: 2px 0 0; }
+.beauty-group { margin: 8px 0 2px; font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; }
+.beauty-tool-glyph {
+  width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #3b4b61, #141c26); color: #ffe0d0; font-size: 13px; font-weight: 700;
+}
 .tl-heads { flex: 0 0 auto; width: 88px; border-right: 1px solid var(--line); user-select: none; }
 .thead {
   display: flex; align-items: center; gap: 6px; padding: 0 8px;

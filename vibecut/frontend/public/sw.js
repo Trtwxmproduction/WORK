@@ -43,7 +43,9 @@ self.addEventListener('fetch', (e) => {
     caches.match(e.request).then((hit) => {
       if (hit) return hit
       return fetch(e.request).then((r) => {
-        if (r.ok && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/'))) {
+        if (r.ok && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')
+          || url.pathname.startsWith('/mediapipe/') || url.pathname.startsWith('/models/')
+          || url.pathname.startsWith('/fonts/'))) {
           const copy = r.clone()
           caches.open(CACHE).then((c) => c.put(e.request, copy))
         }

@@ -104,10 +104,21 @@ export type Beauty = {
   brightness: number
   contrast: number
   warmth: number
+  // fase 2 — rosto e maquilhagem (0..100)
+  slim: number
+  jaw: number
+  eyeSize: number
+  noseW: number
+  lipFull: number
+  lipTint: number
+  blush: number
+  shadow: number
 }
 
 export const BEAUTY_DEFAULT: Beauty = {
   retouch: 0, glow: 0, sharpen: 0, brightness: 50, contrast: 50, warmth: 0,
+  slim: 0, jaw: 0, eyeSize: 0, noseW: 0, lipFull: 0,
+  lipTint: 0, blush: 0, shadow: 0,
 }
 
 export type Chroma = { color: string; similarity: number; blend: number }

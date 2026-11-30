@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
 import { ASPECT_SIZES, timelineDuration, videoLayout, transDur, VClip, TClip, AClip, OClip, Chroma, Beauty } from '../types'
 import { beautyActive, beautyProcess } from '../lib/beautyGL'
+import { detectFaces } from '../lib/faceTrack'
 
 /** Presets de filtro — partilhados entre preview e exportação (ver backend eq). */
 export const FILTER_PRESETS: Record<string, { label: string; p: Record<string, number> }> = {
@@ -175,16 +176,18 @@ function drawGraded(ctx: CanvasRenderingContext2D, src: DrawSrc, W: number, H: n
 
 type ElMap = Map<string, HTMLVideoElement | HTMLAudioElement>
 
-/** Beleza (fase 1): passa o frame já enquadrado pelo WebGL (pele/glow/cor) e devolve o canvas processado. */
+/** Beleza (fases 1+2): passa o frame já enquadrado pelo WebGL (pele/glow/cor/rosto) e devolve o canvas processado. */
 function beautyFrame(src: DrawSrc, W: number, H: number,
                      fit: 'cover' | 'contain', scale: number, dx: number, dy: number,
-                     bt: Beauty): HTMLCanvasElement | null {
+                     bt: Beauty, videoEl?: HTMLVideoElement): HTMLCanvasElement | null {
   if (!gradeCv || !beautyActive(bt)) return null
   gradeCv.width = W; gradeCv.height = H
   const g = gradeCv.getContext('2d')!
   g.clearRect(0, 0, W, H)
   drawCover(g, src, W, H, fit, scale, dx, dy)
-  return beautyProcess(gradeCv, bt)
+  const faces = videoEl && (bt.slim || bt.jaw || bt.eyeSize || bt.noseW || bt.lipFull || bt.retouch)
+    ? detectFaces(videoEl) : undefined
+  return beautyProcess(gradeCv, bt, faces)
 }
 
 /** Retoque de pele na preview: blur da zona oval misturado por cima do frame.
@@ -383,7 +386,7 @@ export default function Preview() {
       } else {
         const el = els.current.get(c.id) as HTMLVideoElement | undefined
         if (el && el.readyState >= 2) {
-          const proc = useBeauty ? beautyFrame(el, W, H, c.fit, scale, dx, dy, bt!) : null
+          const proc = useBeauty ? beautyFrame(el, W, H, c.fit, scale, dx, dy, bt!, el as HTMLVideoElement) : null
           beautyDone = !!proc
           ctx.filter = filterString(aIn.filters || {})
           if (proc) ctx.drawImage(proc, 0, 0)

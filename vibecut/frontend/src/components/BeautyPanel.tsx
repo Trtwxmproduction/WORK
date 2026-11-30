@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { VClip, BEAUTY_DEFAULT, Beauty } from '../types'
+import { faceTrackerReady } from '../lib/faceTrack'
 
 /**
  * Appearance (face beauty) — Fase 1: retoque WebGL.
@@ -36,6 +37,17 @@ function Face({ skin, extra }: { skin: string; extra?: JSX.Element }) {
     </svg>
   )
 }
+
+const FACE_TOOLS: { id: keyof Beauty; label: string; hint: string; def: number }[] = [
+  { id: 'slim', label: 'Fino', hint: 'Afina o rosto de forma natural (máx. ±8%)', def: 30 },
+  { id: 'jaw', label: 'Mandíbula', hint: 'Suaviza/define a mandíbula', def: 30 },
+  { id: 'eyeSize', label: 'Olhos', hint: 'Aumenta ligeiramente os olhos', def: 25 },
+  { id: 'noseW', label: 'Nariz', hint: 'Afinar o nariz', def: 25 },
+  { id: 'lipFull', label: 'Boca', hint: 'Aumenta o volume dos lábios', def: 25 },
+  { id: 'lipTint', label: 'Tinte', hint: 'Cor suave nos lábios', def: 35 },
+  { id: 'blush', label: 'Blush', hint: 'Cor nas maçãs do rosto', def: 30 },
+  { id: 'shadow', label: 'Sombra', hint: 'Sombra suave nas pálpebras', def: 30 },
+]
 
 const TOOLS: ToolDef[] = [
   {
@@ -104,6 +116,10 @@ export default function BeautyPanel() {
   const compare = useStore((s) => s.beautyCompare)
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState<string>('')
+  const [tracker, setTracker] = useState<'loading' | 'ok' | 'fail'>('loading')
+  useEffect(() => {
+    faceTrackerReady().then((ok) => setTracker(ok ? 'ok' : 'fail'))
+  }, [])
 
   const clip = sel?.kind === 'video'
     ? (useStore.getState().tl.video.find((c) => c.id === sel.id) as VClip | undefined)
@@ -115,7 +131,7 @@ export default function BeautyPanel() {
     useStore.getState().patchClip('video', clip.id, { beauty: { ...bt, [k]: v } }, commit)
   }
 
-  const pickTool = (t: ToolDef) => {
+  const pickTool = (t: { id: keyof Beauty; label: string; hint: string; def: number }) => {
     setActive(t.id)
     setOpen(true)
     if (clip) setB(t.id, t.def)
@@ -133,6 +149,15 @@ export default function BeautyPanel() {
           <span>{t.label}</span>
         </button>
       ))}
+      <span className="beauty-rail-title" style={{ marginTop: 4 }}>Rosto</span>
+      {FACE_TOOLS.map((t) => (
+        <button key={t.id} className={`beauty-tool ${active === t.id ? 'active' : ''}`}
+          onClick={() => pickTool(t)} title={t.hint}
+          aria-label={`${t.label}: ${t.hint}`} data-testid={`beauty-tool-${t.id}`}>
+          <span className="beauty-tool-glyph">{t.label.slice(0, 2)}</span>
+          <span>{t.label}</span>
+        </button>
+      ))}
 
       {open && (
         <div className="beauty-panel" data-testid="beauty-panel" role="group"
@@ -145,18 +170,40 @@ export default function BeautyPanel() {
           {!clip && <p className="hint">Seleciona um clip de vídeo na timeline para aplicar a beleza.</p>}
           {clip && (
             <>
-              {TOOLS.map((t) => {
-                const neutral = t.id === 'brightness' || t.id === 'contrast'
-                return (
-                  <label key={t.id} className="beauty-row">
-                    <span>{t.label}: {Math.round(bt[t.id])}{neutral ? '' : ''}</span>
-                    <input type="range" min={0} max={100} step={1} value={bt[t.id]}
-                      onPointerDown={() => useStore.getState().snapshot()}
-                      onChange={(e) => setB(t.id, +e.target.value, false)}
-                      aria-label={`${t.label} (0 a 100)`} data-testid={`beauty-${t.id}`} />
-                  </label>
-                )
-              })}
+              {TOOLS.map((t) => (
+                <label key={t.id} className="beauty-row">
+                  <span>{t.label}: {Math.round(bt[t.id])}</span>
+                  <input type="range" min={0} max={100} step={1} value={bt[t.id]}
+                    onPointerDown={() => useStore.getState().snapshot()}
+                    onChange={(e) => setB(t.id, +e.target.value, false)}
+                    aria-label={`${t.label} (0 a 100)`} data-testid={`beauty-${t.id}`} />
+                </label>
+              ))}
+              <h4 className="beauty-group">Rosto (deteção local, até 3 rostos)</h4>
+              {FACE_TOOLS.slice(0, 5).map((t) => (
+                <label key={t.id} className="beauty-row">
+                  <span>{t.label}: {Math.round(bt[t.id])}</span>
+                  <input type="range" min={0} max={100} step={1} value={bt[t.id]}
+                    onPointerDown={() => useStore.getState().snapshot()}
+                    onChange={(e) => setB(t.id, +e.target.value, false)}
+                    aria-label={`${t.label} (0 a 100)`} data-testid={`beauty-${t.id}`} />
+                </label>
+              ))}
+              <h4 className="beauty-group">Maquilhagem</h4>
+              {FACE_TOOLS.slice(5).map((t) => (
+                <label key={t.id} className="beauty-row">
+                  <span>{t.label}: {Math.round(bt[t.id])}</span>
+                  <input type="range" min={0} max={100} step={1} value={bt[t.id]}
+                    onPointerDown={() => useStore.getState().snapshot()}
+                    onChange={(e) => setB(t.id, +e.target.value, false)}
+                    aria-label={`${t.label} (0 a 100)`} data-testid={`beauty-${t.id}`} />
+                </label>
+              ))}
+              <p className="hint" data-testid="beauty-tracker" role="status">
+                {tracker === 'ok' ? '😊 Deteção de rostos ativa (até 3 rostos)'
+                  : tracker === 'loading' ? 'A carregar deteção de rostos…'
+                  : 'Deteção indisponível — pele usa máscara por tom, sem remodelação.'}
+              </p>
               <div className="btnrow">
                 <button className="btn"
                   data-testid="beauty-compare"
