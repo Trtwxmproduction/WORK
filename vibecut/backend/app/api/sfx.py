@@ -5,6 +5,8 @@ com .mp3/.wav/.ogg/.m4a ou via POST /api/sfx/upload). O import copia
 o ficheiro para a biblioteca de mídia normal, por isso o clip comporta-se
 como qualquer outro áudio: timeline, volume, fades e render.
 """
+import json
+import wave
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
@@ -17,6 +19,57 @@ router = APIRouter()
 SFX_DIR = BACKEND / "sfx"
 SFX_DIR.mkdir(parents=True, exist_ok=True)
 EXTS = {".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac"}
+META = SFX_DIR / "_meta.json"
+
+# Categoria derivada do prefixo do nome do ficheiro (gerados por tools/gen_sfx.py).
+PREFIXOS: list[tuple[tuple[str, ...], str]] = [
+    (("camara_",), "📷 Câmara"),
+    (("tecnologia_",), "📱 Tecnologia"),
+    (("passos_", "salto_", "pulo_", "roupa_", "beijo_", "estalo_", "palmas_", "corpo_", "respiracao_"), "🚶 Passos e corpo"),
+    (("carro_", "mota_", "comboio_", "autocarro_", "bicicleta_"), "🚗 Veículos"),
+    (("mar_", "praia_", "cachoeira", "ribeiro", "gota_", "chuva_", "trovoada", "vento", "passaros_", "gaivota", "grilos_", "folhas_"), "🌊 Natureza"),
+    (("fogo_", "fosforo_", "isqueiro", "explosao_"), "🔥 Fogo"),
+    (("impacto_", "soco", "estaleca_", "vidro_", "espada_", "espadas_", "flecha", "colisao_", "derrubar_", "martelada"), "💥 Impactos"),
+    (("whoosh", "sweep", "riser", "transicao_", "laser", "teleporte"), "🌀 Transições"),
+    (("ui_",), "✨ UI e pop"),
+    (("ritmo_", "sino_", "sinos_", "caixinha_"), "🥁 Ritmo"),
+    (("multidao_",), "👏 Multidão"),
+]
+
+
+def categoria(nome: str) -> str:
+    for prefixos, cat in PREFIXOS:
+        if nome.startswith(prefixos):
+            return cat
+    return "Geral"
+
+
+def _duracao(p: Path) -> float:
+    """Duração em cache (ffprobe/wave só quando o ficheiro muda)."""
+    cache: dict = {}
+    if META.exists():
+        try:
+            cache = json.loads(META.read_text())
+        except Exception:
+            cache = {}
+    key = p.name
+    mtime = p.stat().st_mtime
+    hit = cache.get(key)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    dur = _ffprobe(p).get("duration", 0)
+    if not dur and p.suffix.lower() == ".wav":
+        try:
+            with wave.open(str(p), "rb") as w:
+                dur = w.getnframes() / max(1, w.getframerate())
+        except Exception:
+            dur = 0.0
+    cache[key] = [mtime, dur]
+    try:
+        META.write_text(json.dumps(cache))
+    except Exception:
+        pass
+    return dur
 
 
 def _sfx_files() -> list[Path]:
@@ -31,12 +84,12 @@ def list_sfx():
     out = []
     for p in _sfx_files():
         imported = next((a for a in reg.values() if a.get("file") == f"sfx_{p.name}"), None)
-        meta = _ffprobe(p)
         out.append({
             "name": p.stem,
             "file": p.name,
             "url": f"/api/sfx/preview/{p.name}",
-            "duration": meta.get("duration", 0),
+            "duration": _duracao(p),
+            "category": categoria(p.stem),
             "imported": imported["id"] if imported else None,
         })
     return out
@@ -53,14 +106,13 @@ def import_sfx(name: str):
     if not dst.exists():
         dst.write_bytes(src.read_bytes())
     aid = f"sfx_{src.stem}_{dst.stat().st_size}"
-    meta = _ffprobe(dst)
     asset = {
         "id": aid,
         "name": f"💥 {src.stem}",
         "type": "audio",
         "file": dst.name,
         "url": f"/media/files/{dst.name}",
-        "duration": meta.get("duration", 0),
+        "duration": _duracao(dst),
         "width": 0, "height": 0,
         "hasAudio": True,
     }

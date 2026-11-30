@@ -80,7 +80,7 @@ export const api = {
 
   // ---- biblioteca de efeitos sonoros ----
   listSfx: () =>
-    j<{ name: string; file: string; url: string; duration: number; imported: string | null }[]>('/api/sfx'),
+    j<{ name: string; file: string; url: string; duration: number; category: string; imported: string | null }[]>('/api/sfx'),
   importSfx: (name: string) =>
     j<import('./types').Asset>(`/api/sfx/import/${encodeURIComponent(name)}`, { method: 'POST' }),
   listTemplates: () =>

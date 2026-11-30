@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { Asset } from '../types'
 import { api } from '../api'
 
-type SfxItem = { name: string; file: string; url: string; duration: number; imported: string | null }
+type SfxItem = { name: string; file: string; url: string; duration: number; category: string; imported: string | null }
 
 export default function MediaLibrary() {
   const assets = useStore((s) => s.assets)
@@ -15,6 +15,8 @@ export default function MediaLibrary() {
   const [showAll, setShowAll] = useState(false)
   const [sfx, setSfx] = useState<SfxItem[]>([])
   const [playing, setPlaying] = useState<string | null>(null)
+  const [sfxCat, setSfxCat] = useState<string>('Todas')
+  const [sfxQ, setSfxQ] = useState('')
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
   const loadSfx = () => api.listSfx().then(setSfx).catch(() => {})
@@ -142,9 +144,19 @@ export default function MediaLibrary() {
         ))}
         {!shown.length && <p className="hint">Ainda não há mídia{filter !== 'all' ? ' deste tipo' : ''}. Importa vídeos, fotos ou música para começar.</p>}
       </div>
-      <h4 className="sfx-title">💥 Efeitos sonoros</h4>
+      <h4 className="sfx-title">💥 Efeitos sonoros ({sfx.length})</h4>
+      <div className="sfx-cats">
+        {['Todas', ...Array.from(new Set(sfx.map((i) => i.category)))].map((cat) => (
+          <button key={cat} className={`sfx-chip ${sfxCat === cat ? 'active' : ''}`}
+            onClick={() => setSfxCat(cat)} aria-pressed={sfxCat === cat}>{cat}</button>
+        ))}
+      </div>
+      <input className="sfx-search" type="search" placeholder="🔎 Procurar efeito…"
+        value={sfxQ} onChange={(e) => setSfxQ(e.target.value)}
+        aria-label="Procurar efeito sonoro" data-testid="sfx-search" />
       <div className="sfx-list">
-        {sfx.map((it) => (
+        {sfx.filter((it) => (sfxCat === 'Todas' || it.category === sfxCat) &&
+          (!sfxQ || it.name.toLowerCase().includes(sfxQ.toLowerCase()))).map((it) => (
           <div key={it.file} className="sfx-item">
             <button className="btn tiny" title="Ouvir" onClick={() => previewSfx(it)}>
               {playing === it.name ? '⏸' : '▶'}
@@ -155,6 +167,10 @@ export default function MediaLibrary() {
           </div>
         ))}
         {!sfx.length && <p className="hint">Sem efeitos ainda — carrega os teus mp3/wav aqui.</p>}
+        {sfx.length > 0 && !sfx.some((it) => (sfxCat === 'Todas' || it.category === sfxCat) &&
+          (!sfxQ || it.name.toLowerCase().includes(sfxQ.toLowerCase()))) && (
+          <p className="hint">Nenhum efeito corresponde à procura.</p>
+        )}
       </div>
       <div className="btnrow">
         <button className="btn tiny" onClick={() => sfxFileRef.current?.click()}>⬆ Carregar SFX para a biblioteca</button>

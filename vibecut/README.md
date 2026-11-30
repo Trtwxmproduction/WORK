@@ -101,7 +101,7 @@ determinística, validações e verificação de exportação.
 | **🌐 Tradução** | Tradução offline das legendas com Argos Translate (rota automática via inglês para línguas sem par direto) |
 | **🎨 Cor pro** | Curvas (Curva S, Fade, Contraste, Sombras), sliders de sombras/meios/realces, temperatura, tinte, **balanço de brancos automático** (gray-world), remoção de ruído de vídeo e áudio |
 | **◀◀ Reverso** | Reproduzir qualquer clip **para a frente ou para trás** (export real com `reverse`/`areverse`) |
-| **💥 Efeitos sonoros** | Biblioteca de SFX (8 incluídos: whoosh, pop, click, riser, impact, sparkle, sweep, boom) com preview e “+ timeline”; adiciona os teus mp3/wav |
+| **💥 Efeitos sonoros** | Biblioteca de **112 SFX originais** em 12 categorias (Câmara, Tecnologia, Passos e corpo, Veículos, Natureza, Fogo, Impactos, Transições, UI e pop, Ritmo, Multidão, Geral) com busca, filtro por categoria, preview e “+ timeline”; adiciona os teus mp3/wav. Todos os sons são **sintetizados localmente** (sem assets de terceiros) — regeneráveis com `python tools/gen_sfx.py` |
 | **🪄 Templates Inteligentes** | «Pequenos realizadores»: **🛍️ Product Cinema AI** (anúncio: gancho→produto→CTA + copy IA), **🏠 Property Film AI** (percurso com divisões + multi-formato), **🧳 StoryTrip AI** (cronologia por EXIF, história em 3 atos) — montam a timeline completa com um clique |
 | **🎥 Estabilização** | Remove tremores da câmara com **vidstab 2-passes** (FFmpeg): análise uma vez por asset, força **baixa/média/alta**, bordas escondidas com zoom automático + nitidez compensada |
 | **🖼 Fotos no export** | Imagens renderizadas com ken burns (zoom) no export real (`-loop 1`) — antes só na preview |
