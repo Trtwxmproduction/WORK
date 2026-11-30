@@ -252,6 +252,17 @@ function applyGrain(ctx: CanvasRenderingContext2D, W: number, H: number, amount:
   ctx.restore()
 }
 
+/* Política de autoplay: os navegadores só permitem tocar vídeo com som depois
+de um gesto do utilizador. Guardamos a flag globalmente para o play() nunca
+ser bloqueado (e o vídeo nunca ficar congelado numa frame parada). */
+let userGestured = false
+if (typeof window !== 'undefined') {
+  const markGesture = () => { userGestured = true }
+  window.addEventListener('pointerdown', markGesture, { capture: true })
+  window.addEventListener('keydown', markGesture, { capture: true })
+  window.addEventListener('touchstart', markGesture, { capture: true })
+}
+
 export default function Preview() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const els = useRef<ElMap>(new Map())
@@ -449,7 +460,7 @@ export default function Preview() {
         continue
       }
       el.playbackRate = Math.max(0.25, Math.min(4, Number(c.speed) || 1))
-      el.muted = !!c.muted
+      el.muted = !!c.muted || !userGestured
       el.volume = Math.min(1, Math.max(0, c.volume))
       const drift = Math.abs(el.currentTime - local)
       if ((c as any).reverse) {
@@ -460,7 +471,10 @@ export default function Preview() {
       }
       if (isPlaying) {
         if (drift > 0.35) el.currentTime = local
-        if (el.paused) el.play().catch(() => {})
+        if (el.paused) {
+          el.muted = !!c.muted || !userGestured
+          el.play().catch(() => {})
+        }
       } else {
         if (!el.paused) el.pause()
         if (drift > 0.05) el.currentTime = local
@@ -488,11 +502,14 @@ export default function Preview() {
       const active = t >= c.start && t < c.start + c.dur
       if (!active) { if (!el.paused) el.pause(); continue }
       const local = (t - c.start) * c.speed + c.srcIn
-      el.muted = !!c.muted
+      el.muted = !!c.muted || !userGestured
       const drift = Math.abs(el.currentTime - local)
       if (isPlaying) {
         if (drift > 0.35) el.currentTime = local
-        if (el.paused) el.play().catch(() => {})
+        if (el.paused) {
+          el.muted = !!c.muted || !userGestured
+          el.play().catch(() => {})
+        }
       } else {
         if (!el.paused) el.pause()
         if (drift > 0.05) el.currentTime = local
@@ -500,24 +517,33 @@ export default function Preview() {
     }
   }
 
+  /* O loop tem de usar SEMPRE as funções do último render: guardamo-las em
+     refs. Sem isto, o loop captura a timeline do primeiro render e durante o
+     PLAY desenha a imagem antiga/estática (bug "preview como foto"). */
+  const syncRef = useRef(syncMedia)
+  const drawRef = useRef(drawFrame)
+  syncRef.current = syncMedia
+  drawRef.current = drawFrame
+
   // --- loop de animação ---
   useEffect(() => {
+    let raf = 0
     const loop = (now: number) => {
       const st = useStore.getState()
-      const dt = lastT.current ? (now - lastT.current) / 1000 : 0
+      const dt = lastT.current ? Math.min(0.1, (now - lastT.current) / 1000) : 0
       lastT.current = now
       if (st.playing) {
         const dur = timelineDuration(st.tl)
         let nt = st.playhead + dt
         if (nt >= dur) { nt = dur; st.setPlaying(false) }
         useStore.setState({ playhead: nt })
-        syncMedia(nt, true)
-        drawFrame(nt)
+        syncRef.current(nt, true)
+        drawRef.current(nt)
       }
-      rafRef.current = requestAnimationFrame(loop)
+      raf = requestAnimationFrame(loop)
     }
-    rafRef.current = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(rafRef.current)
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
   }, [])
 
   // redesenhar quando algo muda (pausado)
@@ -536,6 +562,10 @@ export default function Preview() {
     const dur = timelineDuration(st.tl)
     if (!st.playing && st.playhead >= dur - 0.01) st.setPlayhead(0)
     st.setPlaying(!st.playing)
+    if (st.playing) return
+    lastT.current = 0
+    syncMedia(st.playhead, true)
+    drawFrame(st.playhead)
   }
 
   const dur = timelineDuration(tl)
