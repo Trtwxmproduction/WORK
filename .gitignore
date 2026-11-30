@@ -9,3 +9,4 @@ vibecut/backend/renders/*
 # modelos/wasm grandes: ficam em frontend/public (o backend serve-os também)
 vibecut/frontend/dist/models/
 vibecut/frontend/dist/mediapipe/
+vibecut/backend/sfx/_meta.json
