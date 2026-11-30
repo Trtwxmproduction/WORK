@@ -577,11 +577,142 @@ export default function Preview() {
     ? useStore.getState().assets.find((a) => a.id === tl.video[activeClip].assetId)
     : undefined
 
+  // --- gestos de toque: arrastar texto/overlay com o dedo + pinça para o tamanho ---
+  const gesture = useRef({
+    pointers: new Map<number, { x: number; y: number }>(),
+    target: null as null | { kind: 'text' | 'overlay'; id: string },
+    orig: { x: 0, y: 0, size: 0, scale: 0 },
+    startMid: { x: 0, y: 0 },
+    pinch0: 0,
+    rect: null as DOMRect | null,
+    snapped: false,
+  })
+
+  const hitTest = (fx: number, fy: number): { kind: 'text' | 'overlay'; id: string } | null => {
+    const st = useStore.getState()
+    const t = st.playhead
+    const [w, h] = ASPECT_SIZES[st.tl.aspect]
+    const cands: { kind: 'text' | 'overlay'; id: string; d: number }[] = []
+    for (const c of st.tl.text) {
+      if (t >= c.start && t < c.start + c.dur) cands.push({ kind: 'text', id: c.id, d: Math.hypot((fx - c.x) * w, (fy - c.y) * h) })
+    }
+    for (const c of st.tl.overlay) {
+      if (t >= c.start && t < c.start + c.dur) cands.push({ kind: 'overlay', id: c.id, d: Math.hypot((fx - c.x) * w, (fy - c.y) * h) })
+    }
+    if (!cands.length) return null
+    cands.sort((a, b) => a.d - b.d)
+    return cands[0].d <= Math.max(w, h) * 0.22 ? { kind: cands[0].kind, id: cands[0].id } : null
+  }
+
+  const grabTarget = (target: { kind: 'text' | 'overlay'; id: string }) => {
+    const st = useStore.getState()
+    const clip: any = target.kind === 'text'
+      ? st.tl.text.find((c) => c.id === target.id)
+      : st.tl.overlay.find((c) => c.id === target.id)
+    if (!clip) return false
+    const g = gesture.current
+    g.target = target
+    g.orig = { x: clip.x, y: clip.y, size: (clip as TClip).size ?? 0, scale: (clip as OClip).scale ?? 0 }
+    g.snapped = false
+    return true
+  }
+
+  const selFallback = () => {
+    const sel = useStore.getState().sel
+    return sel && (sel.kind === 'text' || sel.kind === 'overlay') ? { kind: sel.kind, id: sel.id } : null
+  }
+
+  const onCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const g = gesture.current
+    g.rect = e.currentTarget.getBoundingClientRect()
+    g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignorar */ }
+    if (g.pointers.size === 1) {
+      const fx = (e.clientX - g.rect.left) / g.rect.width
+      const fy = (e.clientY - g.rect.top) / g.rect.height
+      const target = hitTest(fx, fy) || selFallback()
+      if (!target || !grabTarget(target)) return
+      g.startMid = { x: e.clientX, y: e.clientY }
+      g.pinch0 = 0
+      useStore.getState().setSel({ kind: g.target!.kind, id: g.target!.id })
+    } else if (g.pointers.size === 2) {
+      if (!g.target) {
+        const fb = selFallback()
+        if (!fb || !grabTarget(fb)) return
+      }
+      const [a, b] = [...g.pointers.values()]
+      g.pinch0 = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
+      g.startMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    }
+  }
+
+  const onCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const g = gesture.current
+    if (!g.pointers.has(e.pointerId)) return
+    g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (!g.target || !g.rect) return
+    const st = useStore.getState()
+    const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+    if (g.pointers.size >= 2 && g.pinch0 > 0) {
+      const [a, b] = [...g.pointers.values()]
+      const ratio = Math.max(0.05, Math.hypot(a.x - b.x, a.y - b.y) / g.pinch0)
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+      const dx = (mid.x - g.startMid.x) / g.rect.width
+      const dy = (mid.y - g.startMid.y) / g.rect.height
+      if (!g.snapped) { st.snapshot(); g.snapped = true }
+      if (g.target.kind === 'text') {
+        st.patchClip('text', g.target.id, {
+          x: clamp01(g.orig.x + dx),
+          y: clamp01(g.orig.y + dy),
+          size: Math.round(Math.min(160, Math.max(20, g.orig.size * ratio))),
+        }, false)
+      } else {
+        st.patchClip('overlay', g.target.id, {
+          x: clamp01(g.orig.x + dx),
+          y: clamp01(g.orig.y + dy),
+          scale: Math.min(1, Math.max(0.05, g.orig.scale * ratio)),
+        }, false)
+      }
+    } else if (g.pointers.size === 1) {
+      const dx = (e.clientX - g.startMid.x) / g.rect.width
+      const dy = (e.clientY - g.startMid.y) / g.rect.height
+      if (Math.abs(dx) < 0.004 && Math.abs(dy) < 0.004) return
+      if (!g.snapped) { st.snapshot(); g.snapped = true }
+      st.patchClip(g.target.kind, g.target.id, { x: clamp01(g.orig.x + dx), y: clamp01(g.orig.y + dy) }, false)
+    }
+  }
+
+  const endCanvasPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const g = gesture.current
+    g.pointers.delete(e.pointerId)
+    if (g.pointers.size === 0) {
+      if (g.target) drawFrame(useStore.getState().playhead)
+      g.target = null
+      g.snapped = false
+      g.pinch0 = 0
+    } else if (g.pointers.size === 1 && g.target) {
+      const [p] = [...g.pointers.values()]
+      g.pinch0 = 0
+      g.startMid = { x: p.x, y: p.y }
+      const st = useStore.getState()
+      const clip: any = g.target.kind === 'text'
+        ? st.tl.text.find((c) => c.id === g.target!.id)
+        : st.tl.overlay.find((c) => c.id === g.target!.id)
+      if (clip) g.orig = { x: clip.x, y: clip.y, size: (clip as TClip).size ?? g.orig.size, scale: (clip as OClip).scale ?? g.orig.scale }
+    }
+  }
+
   return (
     <div className="preview-wrap" onPointerDown={(e) => { /* evita selecionar */ }}>
       <div className="preview-stage">
         <canvas ref={canvasRef} className={tl.aspect === '9:16' || tl.aspect === '4:5' ? 'tall' : ''}
-          aria-label={`Pré-visualização ${W} por ${H}, proporção ${tl.aspect}`} data-testid="preview-canvas" />
+          aria-label={`Pré-visualização ${W} por ${H}, proporção ${tl.aspect}. Toque no texto para selecionar; arraste para mover; pinça para redimensionar.`}
+          data-testid="preview-canvas" style={{ touchAction: 'none' }}
+          onPointerDown={onCanvasPointerDown} onPointerMove={onCanvasPointerMove}
+          onPointerUp={endCanvasPointer} onPointerCancel={endCanvasPointer} />
+      </div>
+      <div className="gesture-hint" data-testid="preview-gesture-hint" role="note">
+        👆 Arrasta a legenda/título com o dedo para mover · pinça com 2 dedos para aumentar/diminuir
       </div>
       {errors.length > 0 && (
         <div className="preview-errors" role="alert" data-testid="preview-errors">
