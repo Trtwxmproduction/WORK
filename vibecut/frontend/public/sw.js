@@ -4,7 +4,7 @@
    - navegação (HTML): network-first, fallback para index.html em cache
    - /api/* e /media/*: sempre rede (o editor precisa do backend local)
 */
-const CACHE = 'vibecut-v1'
+const CACHE = 'vibecut-v2'
 const ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/logo.png', '/favicon.png']
 
 self.addEventListener('install', (e) => {
