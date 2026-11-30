@@ -17,6 +17,14 @@ e também **no telemóvel** (Android/iPhone via navegador, no mesmo Wi-Fi).
 
 ## 🚀 Instalação (Windows)
 
+### Atalho de um clique (novo)
+
+1. Descarrega a pasta do projeto (botão verde **Code → Download ZIP** no GitHub) e extrai
+2. **Windows:** faz duplo clique em `start-windows.bat` — instala as dependências, avisa se falta o FFmpeg e abre o editor no navegador
+3. **Mac/Linux:** num terminal, `./start-mac-linux.sh`
+4. Para instalar como aplicação (janela própria + funciona offline na interface), clica **⤓ Instalar app** na barra superior do editor
+
+
 1. Instala **Python 3.11+** — https://www.python.org/downloads/
    (no instalador, marca ✅ "Add Python to PATH")
 2. Instala **Node.js 18+** (só se quiseres modificar o frontend — a app já vem compilada) — https://nodejs.org
