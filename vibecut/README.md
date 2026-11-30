@@ -120,6 +120,17 @@ narrar (inglês, espanhol, francês, alemão, italiano, neerlandês — traduç�
 offline via Argos). A síntese usa voz neural (edge-tts) e precisa de internet;
 sem rede aparece uma mensagem clara.
 
+## ✨ Beleza (appearance) — fase 1
+
+Coluna de ferramentas **à esquerda da timeline**, cada uma com a sua miniatura
+ilustrativa (SVG original): **Retoque** (suavização de pele com máscara YCbCr
+que preserva olhos e boca), **Brilho** (glow nos realces), **Nitidez**,
+**Luminosidade**, **Contraste** e **Calor**. Toca numa ferramenta para aplicar
+um valor sugerido e abre o painel com sliders 0–100 + botão **👁 Antes/Depois**
+(manter premido para comparar). Tudo não destrutivo: guardado no clip,
+suportado por undo/redo e com render idêntico na exportação (FFmpeg).
+Preview com passe WebGL; sem WebGL, fallback 2D automático.
+
 ## 🎞 Cor e imagem pro
 
 No inspetor, com um clip de vídeo selecionado:

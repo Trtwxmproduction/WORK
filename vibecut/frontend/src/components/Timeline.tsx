@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { api, downloadText } from '../api'
 import { Asset, Clip, fmtTime, timelineDuration, transDur, videoLayout } from '../types'
+import BeautyPanel from './BeautyPanel'
 
 const LANE_H = { video: 64, audio: 46, text: 36, overlay: 56 }
 const RULER_H = 22
@@ -235,6 +236,7 @@ export default function Timeline() {
       </div>
 
       <div className="tl-body">
+        <BeautyPanel />
         <div className="tl-heads">
           <div className="thead ruler-head" style={{ height: RULER_H }} />
           <div className="thead role-video" style={{ height: LANE_H.video }}><span className="tk">V1</span> 🎬 Vídeo</div>

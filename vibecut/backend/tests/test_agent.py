@@ -478,3 +478,19 @@ def test_srt_vtt_roundtrip(proj):
 def test_parse_srt_vazio(proj):
     assert agent.parse_srt("") == []
     assert agent.parse_srt("texto sem timecodes") == []
+
+
+def test_update_beauty(proj, registry):
+    """Beleza fase 1: patch com valores 0..100, clamp e estado estruturado."""
+    c = _add_video(proj, registry)
+    agent.op_update_clip(proj, c["id"], {"beauty": {"retouch": 60, "glow": 30,
+                                                    "sharpen": 40, "brightness": 60,
+                                                    "contrast": 55, "warmth": 70}})
+    assert c["beauty"]["retouch"] == 60 and c["beauty"]["warmth"] == 70
+    agent.op_update_clip(proj, c["id"], {"beauty": {"retouch": 500}})
+    assert c["beauty"]["retouch"] == 100
+    with pytest.raises(ValueError):
+        agent.op_update_clip(proj, c["id"], {"beauty": "forte"})
+    st = agent.structured_state(proj, registry)
+    tracks = {t["name"]: t["clips"] for t in st["tracks"]}
+    assert tracks["video"][0]["beauty"]["retouch"] == 100

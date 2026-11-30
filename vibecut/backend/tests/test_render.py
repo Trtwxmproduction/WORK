@@ -308,3 +308,25 @@ def test_upload_e_ciclo_de_media(tmp_path):
     # apagar
     r = client.delete(f"/api/media/{a['id']}")
     assert r.json() == {"ok": True}
+
+
+def test_build_command_beauty_fase1():
+    """Beleza (appearance fase 1): pele com máscara YCbCr (geq+maskedmerge),
+    glow (blend screen), calor (colortemperature), brilho/contraste (eq)
+    e unsharp — mesma família de parâmetros 0..100 da preview WebGL."""
+    tl = {"fps": 30, "aspect": "16:9",
+          "video": [_vclip(0, 4), _vclip(1, 3)], "audio": [], "text": []}
+    tl["video"][0]["srcPath"] = "fake_a.mp4"
+    tl["video"][1]["srcPath"] = "fake_b.mp4"
+    tl["video"][0]["beauty"] = {"retouch": 60, "glow": 30, "sharpen": 40,
+                                "brightness": 60, "contrast": 55, "warmth": 70}
+    cmd = build_command(tl, {"resolution": "720"}, Path("/tmp/out.mp4"))
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "maskedmerge[vnb0]" in graph
+    assert "extractplanes=g[bmg0]" in graph
+    assert "blend=all_mode=screen:all_opacity=0.075" in graph
+    assert "colortemperature=temperature=7900" in graph
+    assert "brightness=0.060" in graph
+    assert "contrast=1.030" in graph
+    assert "unsharp=5:5:0.80" in graph
+    assert "[vnb0]" in graph

@@ -17,6 +17,8 @@ type Store = {
   playhead: number
   playing: boolean
   zoom: number // px por segundo
+  /** beleza: manter premido para comparar antes/depois (desativa o passe beauty na preview) */
+  beautyCompare: boolean
   loading: boolean
   toast: string
   past: Timeline[]
@@ -30,6 +32,7 @@ type Store = {
   setPlayhead: (t: number) => void
   setPlaying: (p: boolean) => void
   setZoom: (z: number) => void
+  setBeautyCompare: (b: boolean) => void
   setAspect: (a: Timeline['aspect']) => void
   setProjectAssets: (ids: string[]) => void
   addToProject: (assetId: string) => void
@@ -65,6 +68,7 @@ export const useStore = create<Store>((set, get) => ({
   playhead: 0,
   playing: false,
   zoom: 60,
+  beautyCompare: false,
   loading: false,
   toast: '',
   past: [],
@@ -109,6 +113,7 @@ export const useStore = create<Store>((set, get) => ({
   setPlayhead: (t) => set({ playhead: t }),
   setPlaying: (p) => set({ playing: p }),
   setZoom: (z) => set({ zoom: Math.min(240, Math.max(16, z)) }),
+  setBeautyCompare: (b) => set({ beautyCompare: b }),
 
   setAspect: (a) => {
     get().snapshot()

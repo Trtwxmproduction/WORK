@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
-import { ASPECT_SIZES, timelineDuration, videoLayout, transDur, VClip, TClip, AClip, OClip, Chroma } from '../types'
+import { ASPECT_SIZES, timelineDuration, videoLayout, transDur, VClip, TClip, AClip, OClip, Chroma, Beauty } from '../types'
+import { beautyActive, beautyProcess } from '../lib/beautyGL'
 
 /** Presets de filtro — partilhados entre preview e exportação (ver backend eq). */
 export const FILTER_PRESETS: Record<string, { label: string; p: Record<string, number> }> = {
@@ -173,6 +174,18 @@ function drawGraded(ctx: CanvasRenderingContext2D, src: DrawSrc, W: number, H: n
 }
 
 type ElMap = Map<string, HTMLVideoElement | HTMLAudioElement>
+
+/** Beleza (fase 1): passa o frame já enquadrado pelo WebGL (pele/glow/cor) e devolve o canvas processado. */
+function beautyFrame(src: DrawSrc, W: number, H: number,
+                     fit: 'cover' | 'contain', scale: number, dx: number, dy: number,
+                     bt: Beauty): HTMLCanvasElement | null {
+  if (!gradeCv || !beautyActive(bt)) return null
+  gradeCv.width = W; gradeCv.height = H
+  const g = gradeCv.getContext('2d')!
+  g.clearRect(0, 0, W, H)
+  drawCover(g, src, W, H, fit, scale, dx, dy)
+  return beautyProcess(gradeCv, bt)
+}
 
 /** Retoque de pele na preview: blur da zona oval misturado por cima do frame.
  *  Mesma matemática do export (maskedmerge com máscara feathered). */
@@ -353,23 +366,42 @@ export default function Preview() {
       if (aIn.animIn === 'slide-up' && localT < D) dy = (1 - localT / D) * H * 0.3
       if (aIn.animIn === 'slide-down' && localT < D) dy = -(1 - localT / D) * H * 0.3
 
+      const bt = (aIn as VClip).beauty
+      const useBeauty = beautyActive(bt) && !useStore.getState().beautyCompare
+      let beautyDone = false
       if (asset.type === 'image') {
         const img = new Image()
         img.src = asset.url
         if (img.complete && img.naturalWidth) {
+          const proc = useBeauty ? beautyFrame(img, W, H, c.fit, scale, dx, dy, bt!) : null
+          beautyDone = !!proc
           ctx.filter = filterString(aIn.filters || {})
-          drawCover(ctx, img, W, H, c.fit, scale, dx, dy)
+          if (proc) ctx.drawImage(proc, 0, 0)
+          else drawCover(ctx, img, W, H, c.fit, scale, dx, dy)
           ctx.filter = 'none'
         }
       } else {
         const el = els.current.get(c.id) as HTMLVideoElement | undefined
         if (el && el.readyState >= 2) {
+          const proc = useBeauty ? beautyFrame(el, W, H, c.fit, scale, dx, dy, bt!) : null
+          beautyDone = !!proc
           ctx.filter = filterString(aIn.filters || {})
-          drawCover(ctx, el, W, H, c.fit, scale, dx, dy)
+          if (proc) ctx.drawImage(proc, 0, 0)
+          else drawCover(ctx, el, W, H, c.fit, scale, dx, dy)
           ctx.filter = 'none'
         }
       }
       ctx.restore()
+      if (useBeauty && !beautyDone) {
+        // fallback 2D sem WebGL: brilho/contraste/calor + nitidez (aproximação)
+        gradeCv!.width = W; gradeCv!.height = H
+        const g2 = gradeCv!.getContext('2d')!
+        g2.filter = `brightness(${(1 + ((bt!.brightness - 50) / 100) * 0.6).toFixed(3)}) contrast(${(1 + ((bt!.contrast - 50) / 100) * 0.6).toFixed(3)}) sepia(${((bt!.warmth / 100) * 0.18).toFixed(3)})`
+        g2.drawImage(ctx.canvas, 0, 0)
+        g2.filter = 'none'
+        ctx.drawImage(gradeCv!, 0, 0)
+        if (bt!.sharpen) applySharpen(ctx, W, H, bt!.sharpen)
+      }
 
       // crossfade com clip anterior
       if (prevOverlap && i > 0) {
@@ -547,12 +579,13 @@ export default function Preview() {
   }, [])
 
   // redesenhar quando algo muda (pausado)
+  const beautyCompare = useStore((s) => s.beautyCompare)
   useEffect(() => {
     if (!playing) {
       syncMedia(playhead, false)
       drawFrame(playhead)
     }
-  }, [tl, playhead, playing, useStore.getState().assets])
+  }, [tl, playhead, playing, beautyCompare, useStore.getState().assets])
 
   // redesenhar quando o cursor muda (pausado)
   useEffect(() => { drawFrame(playhead) }, [playhead])

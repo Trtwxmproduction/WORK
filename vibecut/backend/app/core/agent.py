@@ -34,7 +34,7 @@ TRANSITION_TYPES = {
 }
 V_PATCH = {"speed", "volume", "muted", "fadeIn", "fadeOut", "fit",
            "transition", "filters", "animIn", "animOut", "animDur",
-           "retouch", "reverse"}
+           "retouch", "beauty", "reverse"}
 A_PATCH = {"start", "dur", "srcIn", "speed", "volume", "fadeIn", "fadeOut", "duck"}
 O_PATCH = {"assetId", "start", "dur", "srcIn", "speed", "x", "y", "scale",
            "muted", "volume", "fadeIn", "fadeOut", "chroma", "fit"}
@@ -255,6 +255,7 @@ def structured_state(proj: dict, registry: dict, exports: list | None = None) ->
                       "fadeIn": c.get("fadeIn", 0), "fadeOut": c.get("fadeOut", 0)},
             "transition": c.get("transition", {"type": "none", "dur": 0}),
             "filters": c.get("filters") or {},
+            "beauty": c.get("beauty") or {},
             "animIn": c.get("animIn"), "animOut": c.get("animOut"), "animDur": c.get("animDur"),
             "reverse": bool(c.get("reverse")),
             "hasVideo": a.get("hasVideo", True), "hasAudio": a.get("hasAudio", False),
@@ -573,12 +574,18 @@ def op_update_clip(proj: dict, clip_id: str, patch: dict) -> str:
             if not isinstance(f, dict):
                 raise ValueError("filters deve ser um objeto")
             c["filters"] = {k: _num(v) for k, v in f.items()}
+        if "beauty" in patch:
+            b = patch["beauty"] or {}
+            if not isinstance(b, dict):
+                raise ValueError("beauty deve ser um objeto (retouch/glow/sharpen/"
+                                 "brightness/contrast/warmth, 0..100)")
+            c["beauty"] = {k: _num(v, 0, 100) for k, v in b.items()}
         if patch.get("animIn") is not None and patch["animIn"] not in ANIMS:
             raise ValueError(f"animIn deve estar em {sorted(ANIMS)}")
         if patch.get("animOut") is not None and patch["animOut"] not in ANIMS:
             raise ValueError(f"animOut deve estar em {sorted(ANIMS)}")
     for k in patch:
-        if k in allowed and k not in ("transition", "fit", "speed", "filters", "animIn", "animOut"):
+        if k in allowed and k not in ("transition", "fit", "speed", "filters", "beauty", "animIn", "animOut"):
             v = patch[k]
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 c[k] = _num(v)

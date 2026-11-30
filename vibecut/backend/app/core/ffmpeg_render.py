@@ -265,6 +265,43 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
             vd = clampf(vd, 0, 1)
             fc += f",hqdn3d={4 * vd:.2f}:{3 * vd:.2f}:{6 * vd:.2f}:{4.5 * vd:.2f}"
 
+        # ---- beleza (appearance fase 1): pele com máscara YCbCr, glow, calor ----
+        # mesmos parâmetros 0..100 do passe WebGL da preview (lib/beautyGL.ts)
+        bt = c.get("beauty") or {}
+        b_sm = clampf(float(bt.get("retouch", 0) or 0), 0, 100) / 100
+        b_gl = clampf(float(bt.get("glow", 0) or 0), 0, 100) / 100
+        if b_sm > 0.01:
+            # suavização bilateral aproximada: gblur misturado só na pele
+            # (máscara YCbCr com feather — a mesma fórmula do shader da preview)
+            pre = f"[vbx{i}]"
+            fc_parts.append(fc + pre)
+            fc = f"[vnb{i}]"
+            sig = 1.2 + b_sm * 3.5 * (H / 720)
+            _r, _g, _b = "(r(X,Y)/255)", "(g(X,Y)/255)", "(b(X,Y)/255)"
+            cb = f"(-0.169*{_r}-0.331*{_g}+0.5*{_b}+0.5)"
+            cr = f"(0.5*{_r}-0.419*{_g}-0.081*{_b}+0.5)"
+            msk = (f"(clip(({cb}-0.30)/0.04,0,1)*(1-clip(({cb}-0.46)/0.04,0,1))"
+                   f"*clip(({cr}-0.51)/0.03,0,1)*(1-clip(({cr}-0.64)/0.04,0,1)))")
+            sexpr = f"255*{b_sm:.2f}*{msk}"
+            fc_parts.append(
+                f"{pre}split=3[bs{i}][bb{i}][b3{i}]"
+                f";[bb{i}]gblur=sigma={sig:.2f}[bbl{i}]"
+                f";[bs{i}]format=gbrp,geq=r='{sexpr}':g='{sexpr}':b='{sexpr}'[bmk{i}]"
+                f";[bmk{i}]extractplanes=g[bmg{i}]"
+                f";[b3{i}][bbl{i}][bmg{i}]maskedmerge[vnb{i}]")
+        if b_gl > 0.01:
+            # glow: cópia desfocada em blend screen levanta os realces
+            pre = f"[vbg{i}]"
+            fc_parts.append(fc + pre)
+            fc = f"[vng{i}]"
+            fc_parts.append(
+                f"{pre}split=2[gs{i}][gb{i}]"
+                f";[gb{i}]gblur=sigma={max(3.0, 9.0 * H / 720):.1f}[gbl{i}]"
+                f";[gs{i}][gbl{i}]blend=all_mode=screen:all_opacity={b_gl * 0.25:.3f}[vng{i}]")
+        b_wr = clampf(float(bt.get("warmth", 0) or 0), 0, 100)
+        if b_wr > 1:
+            fc += f",colortemperature=temperature={6500 + b_wr * 20:.0f}"
+
         # ---- correção de cor: balanço de brancos + curvas + temperatura ----
         fl = c.get("filters") or {}
         if fl.get("autoWB"):
@@ -282,6 +319,7 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
 
         # ---- nitidez (unsharp) e grão de filme (noise) ----
         shp = float(fl.get("sharpness", 0) or 0)     # 0..100 → unsharp amount 0..2
+        shp = max(shp, clampf(float(bt.get("sharpen", 0) or 0), 0, 100))
         if shp > 0.5:
             fc += f",unsharp=5:5:{min(2.0, shp / 50.0):.2f}:5:5:0.0"
         grn = float(fl.get("grain", 0) or 0)         # 0..100 → noise 2..45
@@ -296,6 +334,13 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
             eqs.append(f"contrast={float(fl['contrast']):.3f}")
         if fl.get("saturation") is not None and float(fl["saturation"]) != 1:
             eqs.append(f"saturation={float(fl['saturation']):.3f}")
+        # beleza: luminosidade/contraste 0..100 (50 = neutro)
+        b_br = float(bt.get("brightness", 50) or 50)
+        if abs(b_br - 50) > 0.5:
+            eqs.append(f"brightness={((b_br - 50) / 100) * 0.6:.3f}")
+        b_ct = float(bt.get("contrast", 50) or 50)
+        if abs(b_ct - 50) > 0.5:
+            eqs.append(f"contrast={1 + ((b_ct - 50) / 100) * 0.6:.3f}")
         if eqs:
             fc += ",eq=" + ":".join(eqs)
         if fl.get("hue"):

@@ -284,6 +284,24 @@ Em `clip/update` → `patch.filters` (qualquer clip de vídeo):
 - balanço de brancos: `"temperature"`, `"tint"` (−100..100) e `"autoWB"`
   (gray-world)
 
+### Beleza (appearance fase 1 — retoque de pele)
+
+Em `clip/update` → `patch.beauty` (clip de vídeo; todos os valores 0..100):
+- `"retouch"` — suavização de pele limitada por máscara YCbCr (preserva olhos/boca)
+- `"glow"` — lift suave dos realces
+- `"sharpen"` — nitidez (mesmo unsharp do export)
+- `"brightness"` / `"contrast"` — 50 = neutro
+- `"warmth"` — 0 = frio, 100 = quente
+
+A preview usa um passe WebGL com a mesma máscara de pele do export FFmpeg
+(gblur + geq + maskedmerge). Estado exposto em `state` → `tracks[].clips[].beauty`.
+
+```json
+{"op": "clip/update", "clipId": "c1",
+ "patch": {"beauty": {"retouch": 45, "glow": 25, "sharpen": 30,
+                      "brightness": 55, "contrast": 55, "warmth": 40}}}
+```
+
 ### Sobreposições (trilha V2) — PiP e chroma key
 
 ```json

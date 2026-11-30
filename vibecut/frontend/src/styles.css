@@ -234,6 +234,34 @@ body {
 
 /* ---------------- Timeline estilo Premiere ---------------- */
 .tl-body { display: flex; min-width: 0; }
+
+/* ---------- beleza (appearance fase 1) ---------- */
+.beauty-rail {
+  flex: 0 0 auto; width: 64px; display: flex; flex-direction: column; align-items: center;
+  gap: 4px; padding: 6px 4px; overflow-y: auto; border-right: 1px solid var(--line);
+  position: relative; user-select: none;
+}
+.beauty-rail-title { font-size: 10px; color: var(--accent); font-weight: 700; letter-spacing: 0.5px; }
+.beauty-tool {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: none; border: 1px solid transparent; border-radius: 10px; padding: 4px 2px;
+  cursor: pointer; color: var(--dim); font-size: 9px; width: 56px;
+}
+.beauty-tool:hover { background: rgba(255,255,255,0.06); }
+.beauty-tool.active { border-color: var(--accent); color: var(--fg); }
+.beauty-tool svg { border-radius: 50%; }
+.beauty-panel {
+  position: absolute; left: 68px; bottom: 10px; width: 250px; z-index: 40;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.55);
+  display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto;
+}
+.beauty-panel-head { display: flex; align-items: center; justify-content: space-between; }
+.beauty-row { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.beauty-row input { width: 100%; }
+.beauty-panel .btnrow { display: flex; gap: 6px; }
+.beauty-panel .btnrow .btn { flex: 1; }
+.beauty-panel .hint { margin: 2px 0 0; }
 .tl-heads { flex: 0 0 auto; width: 88px; border-right: 1px solid var(--line); user-select: none; }
 .thead {
   display: flex; align-items: center; gap: 6px; padding: 0 8px;

@@ -50,6 +50,8 @@ export type VClip = {
   animDur?: number
   /** retoque de pele: oval de suavização (frações do frame; r = fração da altura) */
   retouch?: { strength: number; x: number; y: number; r: number }
+  /** beleza fase 1 (WebGL): retouch/glow/sharpen 0..100; brightness/contrast 0..100 (50 = neutro); warmth 0..100 */
+  beauty?: Beauty
   /** reproduzir ao contrário (reverso) */
   reverse?: boolean
   /** estabilização vidstab: força usada na análise (baixa|media|alta) */
@@ -93,6 +95,19 @@ export type TClip = {
   bgRadius?: number
   borderColor?: string
   borderAlpha?: number
+}
+
+export type Beauty = {
+  retouch: number
+  glow: number
+  sharpen: number
+  brightness: number
+  contrast: number
+  warmth: number
+}
+
+export const BEAUTY_DEFAULT: Beauty = {
+  retouch: 0, glow: 0, sharpen: 0, brightness: 50, contrast: 50, warmth: 0,
 }
 
 export type Chroma = { color: string; similarity: number; blend: number }
