@@ -38,7 +38,7 @@ function Face({ skin, extra }: { skin: string; extra?: JSX.Element }) {
   )
 }
 
-const FACE_TOOLS: { id: keyof Beauty; label: string; hint: string; def: number }[] = [
+const FACE_TOOLS: { id: keyof Beauty; label: string; hint: string; def: number; icon?: JSX.Element }[] = [
   { id: 'slim', label: 'Fino', hint: 'Afina o rosto de forma natural (máx. ±8%)', def: 30 },
   { id: 'jaw', label: 'Mandíbula', hint: 'Suaviza/define a mandíbula', def: 30 },
   { id: 'eyeSize', label: 'Olhos', hint: 'Aumenta ligeiramente os olhos', def: 25 },
@@ -111,11 +111,19 @@ const TOOLS: ToolDef[] = [
   },
 ]
 
+/** Grupos para o carrossel de slides automáticos (barra de baixo da timeline). */
+export const BEAUTY_GROUPS = [
+  { id: 'pele', label: 'Pele', tools: TOOLS.filter((t) => ['retouch', 'glow', 'sharpen'].includes(t.id)) },
+  { id: 'cor', label: 'Cor', tools: TOOLS.filter((t) => ['brightness', 'contrast', 'warmth'].includes(t.id)) },
+  { id: 'rosto', label: 'Rosto', tools: FACE_TOOLS.slice(0, 5) },
+  { id: 'maq', label: 'Maquilhagem', tools: FACE_TOOLS.slice(5) },
+]
+
 export default function BeautyPanel() {
   const sel = useStore((s) => s.sel)
   const compare = useStore((s) => s.beautyCompare)
-  const [open, setOpen] = useState(false)
-  const [active, setActive] = useState<string>('')
+  const open = useStore((s) => s.beautyOpen)
+  const active = useStore((s) => s.beautyActive)
   const [tracker, setTracker] = useState<'loading' | 'ok' | 'fail'>('loading')
   useEffect(() => {
     faceTrackerReady().then((ok) => setTracker(ok ? 'ok' : 'fail'))
@@ -132,8 +140,8 @@ export default function BeautyPanel() {
   }
 
   const pickTool = (t: { id: keyof Beauty; label: string; hint: string; def: number }) => {
-    setActive(t.id)
-    setOpen(true)
+    useStore.getState().setBeautyActive(t.id)
+    useStore.getState().setBeautyOpen(true)
     if (clip) setB(t.id, t.def)
   }
 
@@ -164,7 +172,7 @@ export default function BeautyPanel() {
           aria-label="Ajustes de beleza do clip selecionado">
           <div className="beauty-panel-head">
             <b>✨ Beleza</b>
-            <button className="btn icon" onClick={() => setOpen(false)} title="Fechar"
+            <button className="btn icon" onClick={() => useStore.getState().setBeautyOpen(false)} title="Fechar"
               aria-label="Fechar painel de beleza" data-testid="beauty-close">✕</button>
           </div>
           {!clip && <p className="hint">Seleciona um clip de vídeo na timeline para aplicar a beleza.</p>}

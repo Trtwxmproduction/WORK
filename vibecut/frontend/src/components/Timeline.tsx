@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { api, downloadText } from '../api'
 import { Asset, Clip, fmtTime, timelineDuration, transDur, videoLayout } from '../types'
 import BeautyPanel from './BeautyPanel'
+import BeautyCarousel from './BeautyCarousel'
 
 const LANE_H = { video: 64, audio: 46, text: 36, overlay: 56 }
 const RULER_H = 22
@@ -366,6 +367,7 @@ export default function Timeline() {
           </div>
         </div>
       </div>
+      <BeautyCarousel />
     </div>
   )
 }
