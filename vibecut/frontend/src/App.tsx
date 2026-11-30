@@ -9,6 +9,7 @@ import Inspector from './components/Inspector'
 import ExportDialog from './components/ExportDialog'
 import AIModal from './components/AIModal'
 import TemplateModal from './components/TemplateModal'
+import FashionModal from './components/FashionModal'
 import VoicesModal from './components/VoicesModal'
 
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
@@ -17,6 +18,7 @@ export default function App() {
   const [showExport, setShowExport] = useState(false)
   const [showAI, setShowAI] = useState(false)
   const [showTpl, setShowTpl] = useState(false)
+  const [showFashion, setShowFashion] = useState(false)
   const [showVoices, setShowVoices] = useState(false)
   const [panel, setPanel] = useState<'media' | 'props'>('media')
   const [projName, setProjName] = useState('sem-nome')
@@ -137,6 +139,10 @@ export default function App() {
             🗣 Vozes
           </button>
           <button className="btn" onClick={() => setShowAI(true)} aria-label="Abrir assistente de inteligência artificial" data-testid="btn-ai">✨ IA</button>
+          <button className="btn tpl-hero" onClick={() => setShowFashion(true)}
+            aria-label="Abrir templates editoriais de moda 9:16" data-testid="btn-fashion">
+            ✦ Templates 9:16
+          </button>
           <button className="btn" onClick={() => setShowTpl(true)} aria-label="Abrir templates inteligentes" data-testid="btn-templates">🧤 Templates</button>
           <button className="btn" onClick={newProj} aria-label="Criar novo projeto" data-testid="btn-new-project">🆕 Novo</button>
           <button className="btn" onClick={saveAs} aria-label="Guardar projeto" data-testid="btn-save">💾 Guardar</button>
@@ -165,6 +171,7 @@ export default function App() {
       <nav className="mobile-tabs">
         <button className={panel === 'media' ? 'active' : ''} onClick={() => setPanel('media')}>📼 Mídia</button>
         <button onClick={() => useStore.getState().addTextClip()}>🅣 Texto</button>
+        <button className="tpl-hero" onClick={() => setShowFashion(true)} aria-label="Abrir templates editoriais" data-testid="btn-fashion-mobile">✦ Tmpl</button>
         <button className={panel === 'props' ? 'active' : ''} onClick={() => setPanel('props')}>🎛 Ajustes</button>
       </nav>
 
@@ -173,6 +180,7 @@ export default function App() {
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showAI && <AIModal onClose={() => setShowAI(false)} />}
       {showTpl && <TemplateModal onClose={() => setShowTpl(false)} />}
+      {showFashion && <FashionModal onClose={() => setShowFashion(false)} />}
       {showVoices && <VoicesModal onClose={() => setShowVoices(false)} />}
       <div className="version">{tl.video.length + tl.audio.length + tl.text.length + tl.overlay.length} clips · VIBECUT BY TRTWXM 0.2</div>
     </div>

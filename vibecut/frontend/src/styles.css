@@ -221,6 +221,45 @@ body {
 .ai-changes p { margin: 2px 0; }
 
 .stab-on { color: #3ddc84; font-size: 12px; margin: 4px 0; }
+
+/* ---------- botão herói + modal dos templates editoriais 9:16 ---------- */
+.btn.tpl-hero {
+  background: linear-gradient(120deg, #0e2a44 0%, #123a5e 45%, #9fd8ff 130%);
+  color: #eaf6ff;
+  border: 1px solid rgba(159, 216, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(159, 216, 255, 0.12), 0 4px 18px rgba(60, 140, 210, 0.35);
+  font-weight: 700; letter-spacing: 0.04em;
+}
+.btn.tpl-hero:hover { filter: brightness(1.18); }
+.mobile-tabs .btn.tpl-hero { flex: 1; padding: 10px 4px; font-size: 13px; }
+.modal.fashion { width: min(860px, 96vw); max-height: 88vh; overflow: auto; }
+.fashion-tag {
+  font-size: 11px; vertical-align: middle; margin-left: 6px; padding: 2px 8px;
+  border-radius: 999px; background: rgba(159, 216, 255, 0.16);
+  border: 1px solid rgba(159, 216, 255, 0.45); letter-spacing: 0.08em;
+}
+.fashion-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px; margin: 10px 0;
+}
+.fashion-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  text-align: left; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12);
+  color: inherit;
+}
+.fashion-card:hover { background: rgba(159, 216, 255, 0.1); border-color: rgba(159, 216, 255, 0.45); }
+.fashion-card.active { border-color: #9fd8ff; background: rgba(159, 216, 255, 0.16); }
+.fashion-num { font-size: 11px; opacity: 0.6; letter-spacing: 0.12em; }
+.fashion-name { font-weight: 700; font-size: 14px; }
+.fashion-desc { font-size: 12px; opacity: 0.72; }
+@media (max-width: 640px) {
+  .fashion-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .fashion-card { padding: 8px; }
+  .fashion-name { font-size: 12.5px; }
+  .fashion-desc { font-size: 11px; }
+}
+
 .sfx-title { margin: 10px 0 6px; font-size: 13px; opacity: 0.9; }
 .sfx-cats { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
 .sfx-chip {

@@ -462,19 +462,25 @@ export default function Preview() {
       const localT = t - c.start
       let alpha = 1
       let dy = 0
+      let dx = 0
       let pop = 1
+      let track = c.tracking ?? 0
       if (c.fadeIn > 0) alpha *= Math.min(1, localT / c.fadeIn)
       if (c.fadeOut > 0) alpha *= Math.min(1, (c.dur - localT) / c.fadeOut)
       if (c.animIn === 'slide' && c.fadeIn > 0) dy = (1 - Math.min(1, localT / c.fadeIn)) * H * 0.08
+      if (c.animIn === 'rise' && c.fadeIn > 0) dy = (1 - Math.min(1, localT / c.fadeIn)) * H * 0.13
       if (c.animIn === 'pop' && c.fadeIn > 0) pop = 0.6 + 0.4 * Math.min(1, localT / c.fadeIn)
+      if (c.animIn === 'drift') dx = ((localT / Math.max(0.5, c.dur)) - 0.5) * W * 0.09
       if (c.animOut === 'slide' && c.fadeOut > 0) dy = -(1 - Math.min(1, (c.dur - localT) / c.fadeOut)) * H * 0.08
       let cc = c
-      if (c.animIn === 'typewriter' && c.fadeIn > 0) {
+      if ((c.animIn === 'typewriter' || c.animIn === 'letters') && c.fadeIn > 0) {
         const p = Math.min(1, localT / Math.max(0.3, c.fadeIn))
         const n = Math.ceil(p * c.text.length)
         cc = { ...c, text: c.text.slice(0, n) }
+        if (c.animIn === 'letters') track += (c.size * (H / 720) * 0.14) * (1 - p)
       }
-      drawText(ctx, cc, W, H, alpha, dy, pop)
+      if (c.graphic) { drawGraphic(ctx, c, W, H, alpha, localT); continue }
+      drawText(ctx, cc, W, H, alpha, dy, pop, dx, track)
     }
   }
 
@@ -874,24 +880,25 @@ function drawCover(
 export function drawText(
   ctx: CanvasRenderingContext2D, c: TClip,
   W: number, H: number, alpha: number, dy: number, pop: number,
+  dx = 0, track = 0,
 ) {
   const size = c.size * (H / 720)
   ctx.save()
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
-  ctx.translate(0, dy)
+  ctx.translate(dx, dy)
   ctx.scale(pop, pop)
   ctx.font = `${c.italic ? 'italic ' : ''}${c.bold ? '700' : '400'} ${size}px ${c.font}, Arial, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const lines = c.text.split('\n')
+  const lines = c.vertical ? Array.from(c.text.replace(/ /g, '\u2002')) : c.text.split('\n')
   const cx = c.x * W
   const cy = c.y * H
-  const lh = size * 1.25
+  const lh = c.vertical ? size * 1.06 : size * 1.25
   const total = lines.length * lh
   lines.forEach((line, i) => {
     const y = cy - total / 2 + lh * (i + 0.5)
     if (c.bg) {
-      const w = ctx.measureText(line).width
+      const w = ctx.measureText(line).width + (track ? track * Math.max(0, line.length - 1) : 0)
       const pad = c.glass ? size * 0.55 : size * 0.45
       const bx = cx - w / 2 - pad
       const by = y - size * 0.75
@@ -920,8 +927,95 @@ export function drawText(
     ctx.shadowColor = 'rgba(0,0,0,0.55)'
     ctx.shadowBlur = size * 0.12
     ctx.fillStyle = c.color
-    ctx.fillText(line, cx, y)
+    if (track > 0.5 && !c.vertical) {
+      const chars = Array.from(line)
+      const gap = track
+      let widths = 0
+      for (const ch of chars) widths += ctx.measureText(ch).width + gap
+      widths -= gap
+      let px = cx - widths / 2
+      ctx.textAlign = 'left'
+      for (const ch of chars) {
+        ctx.fillText(ch, px, y)
+        px += ctx.measureText(ch).width + gap
+      }
+      ctx.textAlign = 'center'
+    } else {
+      ctx.fillText(line, cx, y)
+    }
   })
+  if (c.flipY) {
+    // reflexo espelhado por baixo do título (desvanece para baixo)
+    const reflY = cy + total / 2 + size * 0.75
+    const grad = ctx.createLinearGradient(0, reflY - size * 0.6, 0, reflY + size * 0.6)
+    const a0 = 0.32
+    grad.addColorStop(0, `rgba(255,255,255,${a0})`)
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.save()
+    ctx.globalAlpha *= 0.5
+    ctx.translate(0, reflY)
+    ctx.scale(1, -1)
+    ctx.translate(0, -reflY)
+    ctx.fillStyle = grad
+    for (let i = 0; i < lines.length; i++) {
+      const y = reflY - total / 2 + lh * (i + 0.5)
+      ctx.fillText(lines[i], cx, y)
+    }
+    ctx.restore()
+  }
+  ctx.restore()
+}
+
+/** Gráficos editoriais: moldura fina, mira, linha de composição, círculo. */
+export function drawGraphic(
+  ctx: CanvasRenderingContext2D, c: TClip,
+  W: number, H: number, alpha: number, localT: number,
+) {
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
+  const icy = c.color || '#bfe3ff'
+  const lw = Math.max(1.2, H / 540)
+  ctx.strokeStyle = hexA(icy, 0.95)
+  ctx.fillStyle = hexA(icy, 0.95)
+  ctx.lineWidth = lw
+  if (c.graphic === 'frame') {
+    const ix = W * 0.045, iy = H * 0.05
+    // um canto abre e fecha com o tempo (batida)
+    const beat = Math.sin(localT * Math.PI * 2 / 1.2)
+    const open = 0.06 + 0.03 * beat
+    const bx = ix, by = iy, bw = W - ix * 2, bh = H - iy * 2
+    const cl = bw * open
+    ctx.beginPath()
+    ctx.moveTo(bx + cl, by)
+    ctx.lineTo(bx + bw, by)
+    ctx.lineTo(bx + bw, by + bh)
+    ctx.lineTo(bx, by + bh)
+    ctx.lineTo(bx, by)
+    ctx.lineTo(bx + cl, by)
+    ctx.stroke()
+  } else if (c.graphic === 'brackets') {
+    const cw = W * 0.14, chh = H * 0.075
+    const bx = (c.x - 0.5) * W * 0.9, by = (c.y - 0.5) * H * 0.9
+    const L = Math.min(cw, chh) * 0.42
+    ctx.beginPath()
+    ctx.moveTo(bx - cw / 2 + L, by - chh / 2); ctx.lineTo(bx - cw / 2, by - chh / 2); ctx.lineTo(bx - cw / 2, by + chh / 2); ctx.lineTo(bx - cw / 2 + L, by + chh / 2)
+    ctx.moveTo(bx + cw / 2 - L, by - chh / 2); ctx.lineTo(bx + cw / 2, by - chh / 2); ctx.lineTo(bx + cw / 2, by + chh / 2); ctx.lineTo(bx + cw / 2 - L, by + chh / 2)
+    ctx.stroke()
+  } else if (c.graphic === 'line') {
+    // linha que se desenha da esquerda para a direita
+    const p = c.fadeIn > 0 ? Math.min(1, localT / c.fadeIn) : 1
+    const y = c.y * H
+    const w = W * 0.62 * p
+    ctx.beginPath()
+    ctx.moveTo(W / 2 - w / 2, y)
+    ctx.lineTo(W / 2 + w / 2, y)
+    ctx.stroke()
+  } else if (c.graphic === 'circle') {
+    const r = Math.min(W, H) * 0.14
+    ctx.beginPath()
+    ctx.arc(c.x * W, c.y * H, r, 0, Math.PI * 2)
+    ctx.stroke()
+  }
   ctx.restore()
 }
 

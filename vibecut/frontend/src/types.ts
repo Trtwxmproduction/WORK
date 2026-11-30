@@ -95,6 +95,14 @@ export type TClip = {
   bgRadius?: number
   borderColor?: string
   borderAlpha?: number
+  /** texto vertical (letras empilhadas, ex.: lateral do frame) */
+  vertical?: boolean
+  /** reflexo espelhado por baixo do título */
+  flipY?: boolean
+  /** espaçamento entre letras (fração do tamanho da fonte) */
+  tracking?: number
+  /** gráfico editorial em vez de texto: moldura, mira, linha ou círculo */
+  graphic?: 'frame' | 'brackets' | 'line' | 'circle'
 }
 
 export type Beauty = {

@@ -500,6 +500,31 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
 
         # ---------- textos ----------
         for j, tc in enumerate(t_clips):
+            st_t = float(tc.get("start", 0))
+            en_t = st_t + float(tc.get("dur", 4))
+            en = f"between(t,{st_t:.2f},{en_t:.2f})"
+
+            # ---- gráficos editoriais (moldura, linha; mira ≈ moldura fina) ----
+            g = tc.get("graphic")
+            if g in ("frame", "brackets", "line"):
+                gcol = hex_color(tc.get("color", "#bfe3ff"))
+                if g == "line":
+                    gy = int(clampf(float(tc.get("y", 0.5)), 0, 1) * H)
+                    gt = max(2, H // 480)
+                    fc_parts.append(
+                        f"{cur}drawbox=x=0:y={gy}:w=iw:h={gt}:color={gcol}@0.9:t=fill:"
+                        f"enable='{en}'[tx{j}g]")
+                else:
+                    ix, iy = int(W * 0.045), int(H * 0.05)
+                    gt = max(2, H // 480)
+                    fc_parts.append(
+                        f"{cur}drawbox=x={ix}:y={iy}:w={W - ix * 2}:h={H - iy * 2}:"
+                        f"color={gcol}@0.9:t={gt}:enable='{en}'[tx{j}g]")
+                cur = f"[tx{j}g]"
+                continue
+            if g == "circle":
+                continue  # só na preview (limitação documentada)
+
             size = max(10, int(float(tc.get("size", 64)) * H / 720))
             col = hex_color(tc.get("color", "#ffffff"))
             style = f"fontsize={size}:fontcolor={col}:{resolve_font(tc)}"
@@ -514,9 +539,19 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
                 style += f":box=1:boxcolor={bg}@{alpha:.2f}:boxborderw={bw}"
             x = f"(w-text_w)*{float(tc.get('x', 0.5)):.3f}"
             y_base = f"(h-text_h)*{float(tc.get('y', 0.8)):.3f}"
-            en = (f"between(t,{float(tc['start']):.2f},"
-                  f"{float(tc['start']) + float(tc['dur']):.2f})")
-            raw_lines = str(tc.get("text", "")).split("\n")
+            # fades reais do texto (entrada/saída suaves) via alpha do drawtext
+            fa, fo_ = float(tc.get("fadeIn", 0) or 0), float(tc.get("fadeOut", 0) or 0)
+            if fa > 0 or fo_ > 0:
+                fa = max(0.01, fa); fo_ = max(0.01, fo_)
+                a_in = f"(t-{st_t:.2f})/{fa:.2f}"
+                a_out = f"({en_t:.2f}-t)/{fo_:.2f}"
+                style += f":alpha='clip(min({a_in}\\,{a_out})\\,0\\,1)'"
+            raw_text = str(tc.get("text", ""))
+            if tc.get("tracking"):
+                raw_text = "\u2009".join(list(raw_text))
+            if tc.get("vertical"):
+                raw_text = "\n".join(list(raw_text.replace(" ", "")))
+            raw_lines = raw_text.split("\n")
             if len(raw_lines) > 1:
                 lh = int(size * 1.25)
                 for k, line in enumerate(raw_lines):
@@ -527,7 +562,7 @@ def build_command(tl: dict, settings: dict, out_path: Path) -> list[str]:
                         f":x={x}:y={y}:enable='{en}'{lbl}")
                     cur = lbl
             else:
-                if tc.get("animIn") == "typewriter":
+                if tc.get("animIn") in ("typewriter", "letters"):
                     # máquina de escrever: prefixos progressivos (máx. 30 filtros)
                     txt = raw_lines[0]
                     nch = max(1, len(txt))
