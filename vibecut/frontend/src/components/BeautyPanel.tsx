@@ -119,15 +119,63 @@ export const BEAUTY_GROUPS = [
   { id: 'maq', label: 'Maquilhagem', tools: FACE_TOOLS.slice(5) },
 ]
 
-export default function BeautyPanel() {
-  const sel = useStore((s) => s.sel)
-  const compare = useStore((s) => s.beautyCompare)
-  const open = useStore((s) => s.beautyOpen)
-  const active = useStore((s) => s.beautyActive)
+/** Sliders de beleza partilhados — usados no painel da timeline E no inspetor (ao lado de Cor pro). */
+export function BeautySliders({ clip }: { clip: VClip }) {
   const [tracker, setTracker] = useState<'loading' | 'ok' | 'fail'>('loading')
+  const active = useStore((s) => s.beautyActive)
   useEffect(() => {
     faceTrackerReady().then((ok) => setTracker(ok ? 'ok' : 'fail'))
   }, [])
+  const bt: Beauty = clip.beauty || BEAUTY_DEFAULT
+  const setB = (k: keyof Beauty, v: number, commit = true) => {
+    useStore.getState().patchClip('video', clip.id, { beauty: { ...bt, [k]: v } }, commit)
+  }
+  const row = (t: { id: keyof Beauty; label: string }) => (
+    <label key={t.id} className="beauty-row">
+      <span>{t.label}: {Math.round(bt[t.id])}</span>
+      <input type="range" min={0} max={100} step={1} value={bt[t.id]}
+        onPointerDown={() => useStore.getState().snapshot()}
+        onChange={(e) => setB(t.id, +e.target.value, false)}
+        aria-label={`${t.label} (0 a 100)`} data-testid={`beauty-${t.id}`} />
+    </label>
+  )
+  return (
+    <div className="beauty-sliders" data-testid="beauty-inspector">
+      {TOOLS.map(row)}
+      <h4 className="beauty-group">Rosto (deteção local, até 3 rostos)</h4>
+      {FACE_TOOLS.slice(0, 5).map(row)}
+      <h4 className="beauty-group">Maquilhagem</h4>
+      {FACE_TOOLS.slice(5).map(row)}
+      <p className="hint" data-testid="beauty-tracker" role="status">
+        {tracker === 'ok' ? '😊 Deteção de rostos ativa (até 3 rostos)'
+          : tracker === 'loading' ? 'A carregar deteção de rostos…'
+          : 'Deteção indisponível — pele usa máscara por tom, sem remodelação.'}
+      </p>
+      <div className="btnrow">
+        <button className="btn"
+          data-testid="beauty-compare"
+          aria-label="Comparar antes e depois (manter premido)"
+          onPointerDown={() => useStore.getState().setBeautyCompare(true)}
+          onPointerUp={() => useStore.getState().setBeautyCompare(false)}
+          onPointerLeave={() => useStore.getState().setBeautyCompare(false)}
+        >👁 Antes/Depois</button>
+        <button className="btn" data-testid="beauty-reset" aria-label="Repor beleza"
+          onClick={() => {
+            useStore.getState().snapshot()
+            useStore.getState().patchClip('video', clip.id, { beauty: { ...BEAUTY_DEFAULT } }, false)
+          }}>
+          Repor
+        </button>
+      </div>
+      <p className="hint">{TOOLS.find((t) => t.id === active)?.hint || 'Arrasta os sliders para ajustar.'}</p>
+    </div>
+  )
+}
+
+export default function BeautyPanel() {
+  const sel = useStore((s) => s.sel)
+  const open = useStore((s) => s.beautyOpen)
+  const active = useStore((s) => s.beautyActive)
 
   const clip = sel?.kind === 'video'
     ? (useStore.getState().tl.video.find((c) => c.id === sel.id) as VClip | undefined)
@@ -176,61 +224,7 @@ export default function BeautyPanel() {
               aria-label="Fechar painel de beleza" data-testid="beauty-close">✕</button>
           </div>
           {!clip && <p className="hint">Seleciona um clip de vídeo na timeline para aplicar a beleza.</p>}
-          {clip && (
-            <>
-              {TOOLS.map((t) => (
-                <label key={t.id} className="beauty-row">
-                  <span>{t.label}: {Math.round(bt[t.id])}</span>
-                  <input type="range" min={0} max={100} step={1} value={bt[t.id]}
-                    onPointerDown={() => useStore.getState().snapshot()}
-                    onChange={(e) => setB(t.id, +e.target.value, false)}
-                    aria-label={`${t.label} (0 a 100)`} data-testid={`beauty-${t.id}`} />
-                </label>
-              ))}
-              <h4 className="beauty-group">Rosto (deteção local, até 3 rostos)</h4>
-              {FACE_TOOLS.slice(0, 5).map((t) => (
-                <label key={t.id} className="beauty-row">
-                  <span>{t.label}: {Math.round(bt[t.id])}</span>
-                  <input type="range" min={0} max={100} step={1} value={bt[t.id]}
-                    onPointerDown={() => useStore.getState().snapshot()}
-                    onChange={(e) => setB(t.id, +e.target.value, false)}
-                    aria-label={`${t.label} (0 a 100)`} data-testid={`beauty-${t.id}`} />
-                </label>
-              ))}
-              <h4 className="beauty-group">Maquilhagem</h4>
-              {FACE_TOOLS.slice(5).map((t) => (
-                <label key={t.id} className="beauty-row">
-                  <span>{t.label}: {Math.round(bt[t.id])}</span>
-                  <input type="range" min={0} max={100} step={1} value={bt[t.id]}
-                    onPointerDown={() => useStore.getState().snapshot()}
-                    onChange={(e) => setB(t.id, +e.target.value, false)}
-                    aria-label={`${t.label} (0 a 100)`} data-testid={`beauty-${t.id}`} />
-                </label>
-              ))}
-              <p className="hint" data-testid="beauty-tracker" role="status">
-                {tracker === 'ok' ? '😊 Deteção de rostos ativa (até 3 rostos)'
-                  : tracker === 'loading' ? 'A carregar deteção de rostos…'
-                  : 'Deteção indisponível — pele usa máscara por tom, sem remodelação.'}
-              </p>
-              <div className="btnrow">
-                <button className="btn"
-                  data-testid="beauty-compare"
-                  aria-label="Comparar antes e depois (manter premido)"
-                  onPointerDown={() => useStore.getState().setBeautyCompare(true)}
-                  onPointerUp={() => useStore.getState().setBeautyCompare(false)}
-                  onPointerLeave={() => useStore.getState().setBeautyCompare(false)}
-                >👁 Antes/Depois</button>
-                <button className="btn" data-testid="beauty-reset" aria-label="Repor beleza"
-                  onClick={() => {
-                    useStore.getState().snapshot()
-                    useStore.getState().patchClip('video', clip.id, { beauty: { ...BEAUTY_DEFAULT } }, false)
-                  }}>
-                  Repor
-                </button>
-              </div>
-              <p className="hint">{TOOLS.find((t) => t.id === active)?.hint || 'Arrasta os sliders para ajustar.'}</p>
-            </>
-          )}
+          {clip && <BeautySliders clip={clip} />}
         </div>
       )}
     </div>

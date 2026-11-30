@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { api } from '../api'
 import { FILTER_PRESETS, filterString } from './Preview'
 import { TClip, VClip, AClip, OClip } from '../types'
+import { BeautySliders } from './BeautyPanel'
 
 const FONTS = ['SF Pro Display', 'SF Pro Rounded', 'New York', 'Montserrat', 'Poppins ExtraBold', 'Bebas Neue', 'Arial', 'Impact', 'Georgia', 'Verdana', 'Trebuchet MS', 'Courier New']
 
@@ -271,6 +272,8 @@ export default function Inspector() {
         <Row label={`Remoção de ruído de vídeo: ${Math.round((filters.vDenoise ?? 0) * 100)}%`}>
           <input type="range" min={0} max={1} step={0.05} value={filters.vDenoise ?? 0} onChange={(e) => setF('vDenoise', +e.target.value)} />
         </Row>
+        <h4>💄 Beleza (pele e rosto)</h4>
+        <BeautySliders clip={c} />
         <h4>Nitidez e grão</h4>
         <Row label={`🎞 Nitidez: ${Math.round(filters.sharpness ?? 0)}`}>
           <input type="range" min={0} max={100} step={1} value={filters.sharpness ?? 0}
