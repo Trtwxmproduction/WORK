@@ -1,0 +1,528 @@
+import { useEffect, useRef } from 'react'
+import { useStore } from '../store'
+import { ASPECT_SIZES, timelineDuration, videoLayout, transDur, VClip, TClip, AClip } from '../types'
+
+/** Presets de filtro — partilhados entre preview e exportação (ver backend eq). */
+export const FILTER_PRESETS: Record<string, { label: string; p: Record<string, number> }> = {
+  nenhum: { label: 'Original', p: {} },
+  cinema: { label: '🎬 Cinema', p: { brightness: 0.02, contrast: 1.14, saturation: 0.92, hue: 0 } },
+  teal: { label: '🎬 Teal & Orange', p: { brightness: 0.02, contrast: 1.12, saturation: 1.08, hue: 8 } },
+  vintage: { label: '🎞 Vintage', p: { brightness: 0.05, contrast: 0.92, saturation: 0.75, hue: -6, sepia: 0.25 } },
+  pb: { label: '⬛ Preto & Branco', p: { saturation: 0, contrast: 1.1 } },
+  vivid: { label: '✨ Vívido', p: { contrast: 1.2, saturation: 1.35 } },
+  frio: { label: '❄ Frio', p: { hue: -12, saturation: 1.05, brightness: 0.02 } },
+  quente: { label: '🔥 Quente', p: { hue: 10, saturation: 1.12, brightness: 0.03 } },
+  desbotado: { label: '🌫 Desbotado', p: { contrast: 0.85, saturation: 0.8, brightness: 0.08 } },
+  noir: { label: '🎬 Noir', p: { saturation: 0, contrast: 1.35, brightness: -0.03 } },
+  // ---- moda & beleza (tons de pele preservados) ----
+  glam: { label: '💫 Soft Glam', p: { brightness: 0.04, contrast: 1.05, saturation: 1.08, sepia: 0.06 } },
+  beleza: { label: '🧖 Beleza (pele suave)', p: { brightness: 0.05, contrast: 0.97, saturation: 1.04 } },
+  editorial: { label: '📸 Editorial Moda', p: { brightness: 0.0, contrast: 1.22, saturation: 0.92, hue: -4 } },
+  golden: { label: '🌅 Golden Hour', p: { brightness: 0.05, contrast: 1.08, saturation: 1.15, hue: 10, sepia: 0.12 } },
+  bronze: { label: '🥇 Bronze Glow', p: { brightness: 0.03, contrast: 1.1, saturation: 1.18, hue: 6 } },
+  rose: { label: '🌹 Rosé', p: { brightness: 0.04, contrast: 1.02, saturation: 1.12, hue: -6 } },
+}
+
+export function filterString(p: Record<string, number>): string {
+  const parts: string[] = []
+  // brightness no projeto é ADITIVO (igual ao eq=brightness do FFmpeg);
+  // o filtro CSS brightness() é multiplicativo → converter 1+valor
+  if (p.brightness) parts.push(`brightness(${1 + p.brightness})`)
+  if (p.contrast && p.contrast !== 1) parts.push(`contrast(${p.contrast})`)
+  if (p.saturation !== undefined && p.saturation !== 1) parts.push(`saturate(${p.saturation})`)
+  if (p.hue) parts.push(`hue-rotate(${p.hue}deg)`)
+  if (p.sepia) parts.push(`sepia(${p.sepia})`)
+  if (p.vDenoise && p.vDenoise > 0.01) parts.push(`blur(${(p.vDenoise * 3).toFixed(1)}px)`)
+  return parts.join(' ') || 'none'
+}
+
+// ---------------------------------------------------------------------------
+// Cor pro — curvas (spline natural, igual ao FFmpeg curves) + temperatura/tinte
+// + balanço de brancos gray-world. Mesmos parâmetros do backend (ffmpeg_render).
+// ---------------------------------------------------------------------------
+export const CURVE_PRESETS: Record<string, [number, number][]> = {
+  curvaS: [[0, 0], [0.25, 0.18], [0.5, 0.5], [0.75, 0.82], [1, 1]],
+  fade: [[0, 0.08], [0.5, 0.52], [1, 0.92]],
+  contraste: [[0, 0], [0.45, 0.38], [0.55, 0.62], [1, 1]],
+  sombraLift: [[0, 0.07], [0.3, 0.32], [1, 1]],
+}
+
+/** Pontos da curva (preset + sliders sombras/meios/realces) — igual ao _curve_points do backend. */
+function curvePoints(fl: Record<string, number>): [number, number][] | null {
+  let pts: [number, number][] | null = null
+  const cp = fl.curve
+  if (cp && CURVE_PRESETS[cp]) pts = CURVE_PRESETS[cp].map((p) => [p[0], p[1]] as [number, number])
+  const manual: [number, number][] = []
+  for (const [key, xx, amp] of [['shadows', 0.25, 0.12], ['mids', 0.5, 0.1], ['highlights', 0.75, 0.12]] as const) {
+    const v = fl[key] || 0
+    if (Math.abs(v) > 0.5) manual.push([xx, Math.min(1, Math.max(0, xx + (v / 100) * amp))])
+  }
+  if (manual.length) {
+    const merged = new Map<number, number>((pts || [[0, 0], [1, 1]]).map((p) => [p[0], p[1]]))
+    for (const [x, y] of manual) merged.set(x, y)
+    pts = [...merged.entries()].sort((a, b) => a[0] - b[0]) as [number, number][]
+  }
+  return pts
+}
+
+/** Spline natural cúbica (a mesma interpolação do filtro curves do FFmpeg). */
+function splineEval(pts: [number, number][], xs: number[]): number[] {
+  const n = pts.length
+  const ys = pts.map((p) => p[1])
+  if (n === 1) return xs.map(() => ys[0])
+  // segundas derivadas (sistema tridiagonal — algoritmo de Thomas)
+  const m = new Array<number>(n).fill(0)
+  const l = new Array<number>(n).fill(0)
+  for (let i = 1; i < n - 1; i++) {
+    const dx1 = pts[i][0] - pts[i - 1][0], dx2 = pts[i + 1][0] - pts[i][0]
+    const r = (ys[i + 1] - ys[i]) / dx2 - (ys[i] - ys[i - 1]) / dx1
+    const den = dx1 * m[i - 1] + 2 * (dx1 + dx2)
+    m[i] = -dx2 / den
+    l[i] = (r - dx1 * l[i - 1]) / den
+  }
+  for (let i = n - 2; i >= 1; i--) m[i] = m[i] * m[i + 1] + l[i]
+  return xs.map((x) => {
+    if (x <= pts[0][0]) return ys[0]
+    if (x >= pts[n - 1][0]) return ys[n - 1]
+    let i = 0
+    while (i < n - 2 && x > pts[i + 1][0]) i++
+    const dx1 = pts[i + 1][0] - pts[i][0]
+    const A = (pts[i + 1][0] - x) / dx1, B = (x - pts[i][0]) / dx1
+    return (A * ys[i] + B * ys[i + 1] +
+      ((m[i] * (A ** 3 - A) + m[i + 1] * (B ** 3 - B)) * dx1 * dx1) / 6)
+  })
+}
+
+let gradeLUT: { key: string; r: Uint8ClampedArray; g: Uint8ClampedArray; b: Uint8ClampedArray } | null = null
+
+function buildGradeLUT(fl: Record<string, number>) {
+  const pts = curvePoints(fl)
+  const xs = Array.from({ length: 256 }, (_, i) => i / 255)
+  let base: number[]
+  if (pts) base = splineEval([[0, 0], ...pts.filter((p) => p[0] > 0 && p[0] < 1), [1, 1]] as [number, number][], xs)
+  else base = xs.slice()
+  const temp = (fl.temperature || 0) / 100  // -1..1 → ganhos por canal
+  const tint = (fl.tint || 0) / 100
+  const rGain = 1 + temp * 0.12 + tint * 0.05
+  const gGain = 1 - tint * 0.1
+  const bGain = 1 - temp * 0.12 - tint * 0.05
+  const r = new Uint8ClampedArray(256), g = new Uint8ClampedArray(256), b = new Uint8ClampedArray(256)
+  for (let i = 0; i < 256; i++) {
+    r[i] = Math.round(Math.max(0, Math.min(255, base[i] * 255 * rGain)))
+    g[i] = Math.round(Math.max(0, Math.min(255, base[i] * 255 * gGain)))
+    b[i] = Math.round(Math.max(0, Math.min(255, base[i] * 255 * bGain)))
+  }
+  gradeLUT = { key: JSON.stringify(fl), r, g, b }
+}
+
+export function needsGrade(fl: Record<string, number> | undefined): boolean {
+  if (!fl) return false
+  return !!(fl.curve || fl.shadows || fl.mids || fl.highlights ||
+    fl.temperature || fl.tint || fl.autoWB)
+}
+
+const gradeCv = typeof document !== 'undefined' ? document.createElement('canvas') : null
+const wbCv = typeof document !== 'undefined' ? document.createElement('canvas') : null
+
+/** Cor pro na preview: LUT por canal (curvas/temperatura/tinte) + gray-world autoWB. */
+export function applyGrade(ctx: CanvasRenderingContext2D, W: number, H: number, fl: Record<string, number>) {
+  if (!gradeCv || !needsGrade(fl)) return
+  const key = JSON.stringify(fl)
+  if (!gradeLUT || gradeLUT.key !== key) buildGradeLUT(fl)
+  const lut = gradeLUT!
+  const img = ctx.getImageData(0, 0, W, H)
+  const d = img.data
+  let rG = 1, gG = 1, bG = 1
+  if (fl.autoWB) {
+    // gray-world aproximado: médias dos canais numa amostra 64x64 do frame
+    wbCv!.width = 64; wbCv!.height = 64
+    const wc = wbCv!.getContext('2d')!
+    wc.drawImage(ctx.canvas, 0, 0, 64, 64)
+    const wd = wc.getImageData(0, 0, 64, 64).data
+    let mr = 0, mg = 0, mb = 0
+    for (let i = 0; i < wd.length; i += 4) { mr += wd[i]; mg += wd[i + 1]; mb += wd[i + 2] }
+    const n = wd.length / 4
+    mr /= n; mg /= n; mb /= n
+    const mean = (mr + mg + mb) / 3
+    rG = Math.min(1.3, Math.max(0.75, mean / (mr || 1)))
+    gG = Math.min(1.3, Math.max(0.75, mean / (mg || 1)))
+    bG = Math.min(1.3, Math.max(0.75, mean / (mb || 1)))
+  }
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = lut.r[d[i]] * rG
+    d[i + 1] = lut.g[d[i + 1]] * gG
+    d[i + 2] = lut.b[d[i + 2]] * bG
+  }
+  ctx.putImageData(img, 0, 0)
+}
+
+/** Desenha o clip num canvas intermédio, aplica o grade e compõe no principal. */
+type DrawSrc = CanvasImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number; videoWidth?: number; videoHeight?: number }
+function drawGraded(ctx: CanvasRenderingContext2D, src: DrawSrc, W: number, H: number,
+                    fit: 'cover' | 'contain', scale: number, dx: number, dy: number,
+                    fl: Record<string, number>) {
+  if (!gradeCv) return
+  gradeCv.width = W; gradeCv.height = H
+  const g = gradeCv.getContext('2d')!
+  g.clearRect(0, 0, W, H)
+  drawCover(g, src, W, H, fit, scale, dx, dy)
+  applyGrade(g, W, H, fl)
+  ctx.drawImage(gradeCv, 0, 0)
+}
+
+type ElMap = Map<string, HTMLVideoElement | HTMLAudioElement>
+
+/** Retoque de pele na preview: blur da zona oval misturado por cima do frame.
+ *  Mesma matemática do export (maskedmerge com máscara feathered). */
+const retouchCv = typeof document !== 'undefined' ? document.createElement('canvas') : null
+function applyRetouch(ctx: CanvasRenderingContext2D, W: number, H: number,
+                      rt: { strength: number; x: number; y: number; r: number }) {
+  if (!retouchCv || !rt || rt.strength <= 0) return
+  retouchCv.width = W; retouchCv.height = H
+  const rc = retouchCv.getContext('2d')!
+  rc.clearRect(0, 0, W, H)
+  rc.filter = `blur(${Math.max(2, Math.round(6 * H / 720))}px)`
+  rc.drawImage(ctx.canvas, 0, 0)
+  rc.filter = 'none'
+  const cx = rt.x * W, cy = rt.y * H, R = Math.max(4, rt.r * H)
+  const g = rc.createRadialGradient(cx, cy, Math.max(0, R * 0.45), cx, cy, R)
+  g.addColorStop(0, 'rgba(255,255,255,1)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  rc.globalCompositeOperation = 'destination-in'
+  rc.fillStyle = g
+  rc.fillRect(0, 0, W, H)
+  rc.globalCompositeOperation = 'source-over'
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, Math.max(0, rt.strength))
+  ctx.drawImage(retouchCv, 0, 0)
+  ctx.restore()
+}
+
+export default function Preview() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const els = useRef<ElMap>(new Map())
+  const rafRef = useRef(0)
+  const lastT = useRef(0)
+
+  const tl = useStore((s) => s.tl)
+  const playing = useStore((s) => s.playing)
+  const playhead = useStore((s) => s.playhead)
+  const assetById = (id: string) => useStore.getState().assets.find((a) => a.id === id)
+
+  // criar/atualizar elementos de mídia por clip
+  useEffect(() => {
+    const map = els.current
+    const live = new Set<string>()
+    for (const c of [...tl.video, ...tl.audio] as (VClip | AClip)[]) {
+      live.add(c.id)
+      let el = map.get(c.id)
+      const asset = assetById(c.assetId)
+      if (!asset) continue
+      if (!el || el.dataset.url !== asset.url) {
+        el?.pause()
+        if (asset.type === 'image') continue
+        el = document.createElement(asset.type === 'audio' ? 'audio' : 'video') as HTMLVideoElement
+        el.src = asset.url
+        el.preload = 'auto'
+        el.crossOrigin = 'anonymous'
+        ;(el as HTMLVideoElement).playsInline = true
+        el.muted = true // preview sem som (exportação tem som real via FFmpeg)
+        el.dataset.url = asset.url
+        map.set(c.id, el)
+      }
+    }
+    for (const [k, el] of map) {
+      if (!live.has(k)) { el.pause(); map.delete(k) }
+    }
+  }, [tl, useStore.getState().assets])
+
+  // --- desenhar um frame no tempo t ---
+  const drawFrame = (t: number) => {
+    const cv = canvasRef.current
+    if (!cv) return
+    const [W, H] = ASPECT_SIZES[tl.aspect]
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H }
+    const ctx = cv.getContext('2d')!
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, W, H)
+
+    const lay = videoLayout(tl.video)
+    tl.video.forEach((c, i) => {
+      const st = lay.start[i]
+      const td = transDur(tl.video, i)
+      const active = t >= st && t < st + c.dur
+      const prevOverlap = i > 0 && td > 0 && t >= st && t < st + td
+      if (!active && !prevOverlap) return
+      const asset = assetById(c.assetId)
+      if (!asset) return
+
+      let alpha = 1
+      // animação de entrada
+      const aIn = c as any
+      if (aIn.animIn && aIn.animIn !== 'none') {
+        const D = aIn.animDur ?? 0.6
+        const p = Math.min(1, Math.max(0, (t - st) / D))
+        if (aIn.animIn === 'fade') alpha *= p
+        if (aIn.animIn === 'zoom') { /* tratado no draw */ }
+      }
+      if (aIn.animOut && aIn.animOut !== 'none') {
+        const D = aIn.animDur ?? 0.6
+        const p = Math.min(1, Math.max(0, (st + c.dur - t) / D))
+        if (aIn.animOut === 'fade') alpha *= p
+      }
+
+      ctx.save()
+      ctx.globalAlpha = alpha
+      const localT = t - st
+      let scale = 1, dx = 0, dy = 0
+      const D = (aIn.animDur ?? 0.6)
+      if (aIn.animIn === 'zoom' && localT < D) scale = 1.25 - 0.25 * (localT / D)
+      if (aIn.animOut === 'zoom' && localT > c.dur - D) scale = 1 + 0.25 * ((localT - (c.dur - D)) / D)
+      if (aIn.animIn === 'slide-left' && localT < D) dx = -(1 - localT / D) * W * 0.3
+      if (aIn.animIn === 'slide-right' && localT < D) dx = (1 - localT / D) * W * 0.3
+      if (aIn.animIn === 'slide-up' && localT < D) dy = (1 - localT / D) * H * 0.3
+      if (aIn.animIn === 'slide-down' && localT < D) dy = -(1 - localT / D) * H * 0.3
+
+      if (asset.type === 'image') {
+        const img = new Image()
+        img.src = asset.url
+        if (img.complete && img.naturalWidth) {
+          ctx.filter = filterString(aIn.filters || {})
+          drawCover(ctx, img, W, H, c.fit, scale, dx, dy)
+          ctx.filter = 'none'
+        }
+      } else {
+        const el = els.current.get(c.id) as HTMLVideoElement | undefined
+        if (el && el.readyState >= 2) {
+          ctx.filter = filterString(aIn.filters || {})
+          drawCover(ctx, el, W, H, c.fit, scale, dx, dy)
+          ctx.filter = 'none'
+        }
+      }
+      ctx.restore()
+
+      // crossfade com clip anterior
+      if (prevOverlap && i > 0) {
+        const prevC = tl.video[i - 1]
+        const prevAsset = assetById(prevC.assetId)
+        const pAlpha = 1 - (t - st) / td
+        if (prevAsset) {
+          ctx.save()
+          ctx.globalAlpha = pAlpha
+          const pe = els.current.get(prevC.id) as HTMLVideoElement | undefined
+          if (prevAsset.type === 'image') {
+            const img = new Image()
+            img.src = prevAsset.url
+            if (img.complete && img.naturalWidth) drawCover(ctx, img, W, H, prevC.fit, 1, 0, 0)
+          } else if (pe && pe.readyState >= 2) {
+            drawCover(ctx, pe, W, H, prevC.fit, 1, 0, 0)
+          }
+          ctx.restore()
+        }
+      }
+    })
+
+    // retoque de pele (clip ativo) — antes dos textos para os manter nítidos
+    {
+      const ai = tl.video.findIndex((c, i) => t >= lay.start[i] && t < lay.start[i] + c.dur)
+      const act = ai >= 0 ? (tl.video[ai] as VClip) : null
+      if (act && act.retouch && act.retouch.strength > 0) applyRetouch(ctx, W, H, act.retouch)
+    }
+
+    // textos
+    for (const c of tl.text as TClip[]) {
+      if (t < c.start || t >= c.start + c.dur) continue
+      const localT = t - c.start
+      let alpha = 1
+      let dy = 0
+      let pop = 1
+      if (c.fadeIn > 0) alpha *= Math.min(1, localT / c.fadeIn)
+      if (c.fadeOut > 0) alpha *= Math.min(1, (c.dur - localT) / c.fadeOut)
+      if (c.animIn === 'slide' && c.fadeIn > 0) dy = (1 - Math.min(1, localT / c.fadeIn)) * H * 0.08
+      if (c.animIn === 'pop' && c.fadeIn > 0) pop = 0.6 + 0.4 * Math.min(1, localT / c.fadeIn)
+      if (c.animOut === 'slide' && c.fadeOut > 0) dy = -(1 - Math.min(1, (c.dur - localT) / c.fadeOut)) * H * 0.08
+      drawText(ctx, c, W, H, alpha, dy, pop)
+    }
+  }
+
+  // --- sincronizar mídia com o cursor ---
+  const syncMedia = (t: number, isPlaying: boolean) => {
+    const lay = videoLayout(tl.video)
+    const inAnyVideo = new Map<string, number>() // clipId -> local time
+    tl.video.forEach((c, i) => {
+      const st = lay.start[i]
+      if (t >= st && t < st + c.dur) inAnyVideo.set(c.id, (t - st) * c.speed + c.srcIn)
+    })
+    for (const c of tl.video) {
+      const el = els.current.get(c.id) as HTMLVideoElement | undefined
+      if (!el || el.dataset.url === undefined) continue
+      const local = inAnyVideo.get(c.id)
+      if (local === undefined) {
+        if (!el.paused) el.pause()
+        continue
+      }
+      el.playbackRate = Math.max(0.25, Math.min(4, Number(c.speed) || 1))
+      el.muted = !!c.muted
+      el.volume = Math.min(1, Math.max(0, c.volume))
+      const drift = Math.abs(el.currentTime - local)
+      if ((c as any).reverse) {
+        // reverso: o elemento não reproduz para trás → mostramos os frames por seek
+        if (!el.paused) el.pause()
+        if (drift > 0.08) el.currentTime = local
+        continue
+      }
+      if (isPlaying) {
+        if (drift > 0.35) el.currentTime = local
+        if (el.paused) el.play().catch(() => {})
+      } else {
+        if (!el.paused) el.pause()
+        if (drift > 0.05) el.currentTime = local
+      }
+    }
+    for (const c of tl.audio) {
+      const el = els.current.get(c.id)
+      if (!el) continue
+      const active = t >= c.start && t < c.start + c.dur
+      if (!active) { if (!el.paused) el.pause(); continue }
+      const local = (t - c.start) * c.speed + c.srcIn
+      el.playbackRate = Math.max(0.25, Math.min(4, Number(c.speed) || 1))
+      const drift = Math.abs(el.currentTime - local)
+      if (isPlaying) {
+        if (drift > 0.35) el.currentTime = local
+        if (el.paused) el.play().catch(() => {})
+      } else {
+        if (!el.paused) el.pause()
+        if (drift > 0.05) el.currentTime = local
+      }
+    }
+  }
+
+  // --- loop de animação ---
+  useEffect(() => {
+    const loop = (now: number) => {
+      const st = useStore.getState()
+      const dt = lastT.current ? (now - lastT.current) / 1000 : 0
+      lastT.current = now
+      if (st.playing) {
+        const dur = timelineDuration(st.tl)
+        let nt = st.playhead + dt
+        if (nt >= dur) { nt = dur; st.setPlaying(false) }
+        useStore.setState({ playhead: nt })
+        syncMedia(nt, true)
+        drawFrame(nt)
+      }
+      rafRef.current = requestAnimationFrame(loop)
+    }
+    rafRef.current = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(rafRef.current)
+  }, [])
+
+  // redesenhar quando algo muda (pausado)
+  useEffect(() => {
+    if (!playing) {
+      syncMedia(playhead, false)
+      drawFrame(playhead)
+    }
+  }, [tl, playhead, playing, useStore.getState().assets])
+
+  // redesenhar quando o cursor muda (pausado)
+  useEffect(() => { drawFrame(playhead) }, [playhead])
+
+  const togglePlay = () => {
+    const st = useStore.getState()
+    const dur = timelineDuration(st.tl)
+    if (!st.playing && st.playhead >= dur - 0.01) st.setPlayhead(0)
+    st.setPlaying(!st.playing)
+  }
+
+  const dur = timelineDuration(tl)
+  const [W, H] = ASPECT_SIZES[tl.aspect]
+
+  return (
+    <div className="preview-wrap" onPointerDown={(e) => { /* evita selecionar */ }}>
+      <div className="preview-stage">
+        <canvas ref={canvasRef} className={tl.aspect === '9:16' || tl.aspect === '4:5' ? 'tall' : ''} />
+      </div>
+      <div className="preview-controls">
+        <button className="btn icon" onClick={() => useStore.getState().setPlayhead(0)} title="Início">⏮</button>
+        <button className="btn icon primary" onClick={togglePlay} title="Reproduzir/Pausar (Espaço)">
+          {playing ? '⏸' : '▶'}
+        </button>
+        <span className="time">{fmt(playhead)} / {fmt(dur)}</span>
+        <span className="res">{W}×{H}</span>
+      </div>
+    </div>
+  )
+}
+
+function fmt(s: number) {
+  const m = Math.floor(s / 60), ss = Math.floor(s % 60), cs = Math.floor((s % 1) * 10)
+  return `${m}:${String(ss).padStart(2, '0')}.${cs}`
+}
+
+function drawCover(
+  ctx: CanvasRenderingContext2D,
+  src: CanvasImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number; videoWidth?: number; videoHeight?: number },
+  W: number, H: number,
+  fit: 'cover' | 'contain',
+  scale: number, dx: number, dy: number,
+) {
+  const sw = (src as any).videoWidth || (src as any).naturalWidth || (src as any).width || 1
+  const sh = (src as any).videoHeight || (src as any).naturalHeight || (src as any).height || 1
+  const sr = sw / sh, dr = W / H
+  let w: number, h: number
+  if (fit === 'cover' ? sr > dr : sr < dr) { h = H; w = h * sr } else { w = W; h = w / sr }
+  if (fit === 'cover' ? false : false) { /* noop */ }
+  w *= scale; h *= scale
+  ctx.drawImage(src as any, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h)
+}
+
+export function drawText(
+  ctx: CanvasRenderingContext2D, c: TClip,
+  W: number, H: number, alpha: number, dy: number, pop: number,
+) {
+  const size = c.size * (H / 720)
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
+  ctx.translate(0, dy)
+  ctx.scale(pop, pop)
+  ctx.font = `${c.italic ? 'italic ' : ''}${c.bold ? '700' : '400'} ${size}px ${c.font}, Arial, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const lines = c.text.split('\n')
+  const cx = c.x * W
+  const cy = c.y * H
+  const lh = size * 1.25
+  const total = lines.length * lh
+  lines.forEach((line, i) => {
+    const y = cy - total / 2 + lh * (i + 0.5)
+    if (c.bg) {
+      const w = ctx.measureText(line).width
+      const pad = size * 0.45
+      ctx.fillStyle = hexA(c.bgColor, c.bgAlpha)
+      roundRect(ctx, cx - w / 2 - pad, y - size * 0.75, w + pad * 2, size * 1.5, size * 0.25)
+      ctx.fill()
+    }
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'
+    ctx.shadowBlur = size * 0.12
+    ctx.fillStyle = c.color
+    ctx.fillText(line, cx, y)
+  })
+  ctx.restore()
+}
+
+function hexA(hex: string, a: number) {
+  const h = hex.replace('#', '')
+  const n = parseInt(h.length === 3 ? h.split('').map((x) => x + x).join('') : h, 16)
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
+}
