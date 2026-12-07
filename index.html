@@ -674,23 +674,44 @@ const SUB_LANGS=[
 ];
 let asrPipe=null, asrModel=null;
 window.SUB_STATE={clips:[],lang:'pt'};
+const SUB_STYLES=[
+ ['classico','⬤ Clássico — branco c/ contorno',{color:'#ffffff',bg:false,outlineOn:true,outline:'#000000',size:46,bold:true}],
+ ['fundo','⬛ Fundo escuro',{color:'#ffffff',bg:true,bgColor:'#000000',bgAlpha:.55,size:44,bold:true}],
+ ['amarelo','🟡 Karaokê — amarelo',{color:'#ffe600',bg:false,outlineOn:true,outline:'#000000',size:48,bold:true}],
+ ['tiktok','⬜ TikTok — caixa branca',{color:'#000000',bg:true,bgColor:'#ffffff',bgAlpha:.92,size:42,bold:true}],
+ ['neon','🔷 Neon — ciano',{color:'#22d3ee',bg:true,bgColor:'#001018',bgAlpha:.6,size:46,bold:true}],
+ ['moda','✦ Editorial — elegante',{color:'#ffffff',bg:true,bgColor:'#111111',bgAlpha:.35,size:38,bold:true}]
+];
+const NLLB={pt:'por_Latn',en:'eng_Latn',es:'spa_Latn',it:'ita_Latn',nl:'nld_Latn',de:'deu_Latn',fr:'fra_Latn',ru:'rus_Cyrl',ar:'arb_Arab',zh:'zho_Hans'};
+let transPipe=null;
+async function getTrans(){
+ if(transPipe)return transPipe;
+ var {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5');
+ transPipe=await pipeline('translation','Xenova/nllb-200-distilled-600M',{dtype:'q8',
+  progress_callback:function(p){var pr=document.getElementById('subProg');
+   if(pr&&p.status==='progress'&&p.total)pr.textContent='⏬ Modelo de tradução: '+Math.round(p.progress)+'%';}});
+ return transPipe;
+}
 window.openSubtitles=function(){
  if(!S.video.length&&!S.audio.length)return toast('Importe um vídeo ou áudio com voz primeiro');
  var opts='',i;for(i=0;i<S.assets.length;i++){var a=S.assets[i];if(a.type==='video'||a.type==='audio')opts+='<option value="'+a.id+'">'+a.name+'</option>';}
  if(!opts)return toast('Nenhuma mídia com áudio encontrada');
  var SRC=[['auto','Detetar automaticamente']].concat(SUB_LANGS);
- var so='',sl='',i2;
+ var so='',sl='',ss='',i2;
  for(i2=0;i2<SRC.length;i2++)so+='<option value="'+SRC[i2][0]+'">'+SRC[i2][1]+'</option>';
  for(i2=0;i2<SUB_LANGS.length;i2++)sl+='<option value="'+SUB_LANGS[i2][0]+'"'+(SUB_LANGS[i2][0]==='pt'?' selected':'')+'>'+SUB_LANGS[i2][1]+'</option>';
+ for(i2=0;i2<SUB_STYLES.length;i2++)ss+='<option value="'+SUB_STYLES[i2][0]+'"'+(i2===1?' selected':'')+'>'+SUB_STYLES[i2][1]+'</option>';
  var m=modal('<h3>🗣 Legendas automáticas (IA)</h3>'+
   '<p class="hint">A IA Whisper corre no teu navegador. Na 1ª vez descarrega o modelo (~45 MB); depois fica em memória.</p>'+
   '<div style="display:flex;flex-direction:column;gap:8px;margin:10px 0">'+
   '<label class="hint">1. Fonte de áudio</label><select id="subSrc" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+opts+'</select>'+
   '<label class="hint">2. Idioma da fala original</label><select id="subSrcLang" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+so+'</select>'+
   '<label class="hint">3. Idioma das legendas (tradução)</label><select id="subDstLang" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+sl+'</select>'+
-  '<label class="hint">4. Modelo</label><select id="subModel" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+
+  '<label class="hint">4. Estilo das legendas</label><select id="subStyle" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+ss+'</select>'+
+  '<label class="hint">Cor personalizada (opcional)</label><input type="color" id="subColor" value="#ffffff" style="width:60px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)">'+
+  '<label class="hint">5. Modelo</label><select id="subModel" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+
   '<option value="tiny">Rápido — whisper-tiny (~45 MB)</option><option value="base">Melhor qualidade — whisper-base (~85 MB)</option></select>'+
-  '<div class="hint">💡 Se o destino for Inglês a tradução é feita pela IA. Para outros idiomas, escolhe o idioma original igual ao das legendas para a melhor precisão.</div></div>'+
+  '<div class="hint">💡 Tradução para inglês é feita pelo Whisper. Para outros idiomas é usado um modelo de tradução adicional (1ª vez ~350 MB). Vídeos longos demoram mais.</div></div>'+
   '<div class="brow"><button class="btn pri" id="subGo">✨ Gerar legendas</button>'+
   '<button class="btn" id="subSrt" style="display:none">⬇ .SRT</button>'+
   '<button class="btn dan" id="subClear" style="display:none">🗑 Remover legendas</button></div>'+
@@ -756,6 +777,8 @@ async function genSubs(m){
  var aid=m.querySelector('#subSrc').value;
  var a=assetById(aid);if(!a||a.off)return toast('Reimporte o arquivo para reconectar 🔌');
  var srcL=m.querySelector('#subSrcLang').value,dstL=m.querySelector('#subDstLang').value,model=m.querySelector('#subModel').value;
+ var styleId=m.querySelector('#subStyle').value,customColor=m.querySelector('#subColor').value;
+ var style=SUB_STYLES.filter(function(s2){return s2[0]===styleId})[0][2];
  var go=m.querySelector('#subGo');go.disabled=true;
  try{
   subProgress(m,'⏳ A extrair o áudio…');
@@ -763,29 +786,63 @@ async function genSubs(m){
   if(audio.length<16000*.5)throw new Error('Áudio demasiado curto');
   subProgress(m,'🧠 A carregar o modelo IA…');
   var pipe=await getPipe(model);
-  subProgress(m,'🎙 A transcrever… (pode demorar alguns minutos)');
-  var task=(dstL==='en'&&srcL!=='auto'&&srcL!=='en')?'translate':'transcribe';
-  var lang=(srcL!=='auto')?srcL:(dstL!=='en'?dstL:undefined);
-  var out=await pipe(audio,{language:lang,task:task,chunk_length_s:30,stride_length_s:5,return_timestamps:true});
+  subProgress(m,'🎙 A transcrever (fala: '+(srcL==='auto'?'automático':srcL)+')…');
+  var out=await pipe(audio,{language:(srcL!=='auto')?srcL:undefined,task:'transcribe',chunk_length_s:30,stride_length_s:5,return_timestamps:true});
   var chunks=out.chunks||[];
   if(!chunks.length&&out.text)chunks=[{timestamp:[0,a.duration||10],text:out.text}];
+  if(!chunks.length)throw new Error('Nenhuma fala detetada no áudio');
+  /* se a IA não devolveu tempos, distribui as legendas pelo vídeo */
+  var semTempos=chunks.every(function(ch){return !ch.timestamp||ch.timestamp[0]==null});
+  if(semTempos){
+   var total=0,j2;for(j2=0;j2<chunks.length;j2++)total+=(chunks[j2].text||' ').length;
+   var acc=0,dv=a.duration||30;
+   for(j2=0;j2<chunks.length;j2++){
+    var frac=(chunks[j2].text||' ').length/Math.max(total,1);
+    chunks[j2].timestamp=[dv*acc,dv*(acc+frac)];acc+=frac;
+   }
+  }
+  /* tradução */
+  var traduzido=false;
+  if(dstL!==srcL){
+   if(dstL==='en'){
+    subProgress(m,'🌐 A traduzir para Inglês (Whisper)…');
+    var out2=await pipe(audio,{language:(srcL!=='auto')?srcL:undefined,task:'translate',chunk_length_s:30,stride_length_s:5,return_timestamps:true});
+    if(out2.chunks&&out2.chunks.length)chunks=out2.chunks;else if(out2.text){for(var j3=0;j3<chunks.length;j3++)chunks[j3].text='';chunks=[{timestamp:[0,a.duration||10],text:out2.text}];}
+    traduzido=true;
+   }else if(srcL!=='auto'){
+    subProgress(m,'🌐 A carregar tradução '+(srcL+'→'+dstL)+'…');
+    var tr=await getTrans();
+    for(var j4=0;j4<chunks.length;j4++){
+     if(j4%8===0)subProgress(m,'🌐 A traduzir… '+Math.round(j4/chunks.length*100)+'%');
+     try{
+      var r2=await tr(chunks[j4].text,{src_lang:NLLB[srcL],tgt_lang:NLLB[dstL]});
+      if(r2&&r2[0]&&r2[0].translation_text)chunks[j4].text=r2[0].translation_text;
+     }catch(_){}
+    }
+    traduzido=true;
+   }
+  }
+  subProgress(m,'✍️ A criar as legendas…');
   snapshot();
-  var i,clips=[];
-  for(i=0;i<chunks.length;i++){
-   var ch=chunks[i],st=ch.timestamp&&ch.timestamp[0]!=null?ch.timestamp[0]:0,en=ch.timestamp&&ch.timestamp[1]!=null?ch.timestamp[1]:st+3;
+  var i3,clips=[];
+  for(i3=0;i3<chunks.length;i3++){
+   var ch=chunks[i3],st=ch.timestamp&&ch.timestamp[0]!=null?ch.timestamp[0]:0,en=ch.timestamp&&ch.timestamp[1]!=null?ch.timestamp[1]:st+3;
    var txt=(ch.text||'').trim();if(!txt)continue;
    if(en<=st)en=st+2;
-   clips.push({id:uid(),text:txt,start:st,dur:clamp(en-st,.6,10),x:50,y:86,size:44,color:'#ffffff',bg:true,bgColor:'#000000',bgAlpha:.55,font:'Montserrat, Arial',bold:true,italic:false,align:'center',animIn:'none',animOut:'fade',animDur:.3,fadeIn:.1,fadeOut:.15});
+   var cl={id:uid(),text:txt,start:st,dur:clamp(en-st,.6,12),x:50,y:86,size:style.size,color:style.color,bg:style.bg,bgColor:style.bgColor||'#000000',bgAlpha:(style.bgAlpha!==undefined?style.bgAlpha:.55),font:'Montserrat, Arial',bold:style.bold,italic:false,align:'center',animIn:'none',animOut:'fade',animDur:.3,fadeIn:.1,fadeOut:.15,outlineOn:!!style.outlineOn,outline:style.outline||'#000000',_sub:true};
+   if(customColor&&customColor.toLowerCase()!=='#ffffff')cl.color=customColor;
+   clips.push(cl);
   }
   S.text=S.text.filter(function(c){return !c._sub});
-  for(i=0;i<clips.length;i++){clips[i]._sub=true;S.text.push(clips[i]);}
+  for(i3=0;i3<clips.length;i3++)S.text.push(clips[i3]);
   SUB_STATE.clips=clips;SUB_STATE.lang=dstL;
   saveLS();renderTL();renderInsp();
+  if(clips.length){try{seek(clips[0].start)}catch(_){}}
   m.querySelector('#subSrt').style.display='';m.querySelector('#subClear').style.display='';
-  subProgress(m,'✅ '+clips.length+' legendas criadas — aparecem na faixa T1');
+  subProgress(m,'✅ '+clips.length+' legendas criadas'+(traduzido?' (traduzidas)':'')+' — a agulha foi colocada na 1ª legenda. Reproduz para ver.');
  }catch(e){
   var msg=(e.message||e);
-  if(msg.indexOf('decode')>=0)msg='O browser não conseguiu ler o áudio deste ficheiro. Tenta: (1) atualizar a página com Ctrl+Shift+R, (2) usar o navegador Chrome, ou (3) importar o áudio em .mp3/.wav e gerar legendas a partir dele.';
+  if(msg.indexOf('decode')>=0)msg='O browser não conseguiu ler o áudio deste ficheiro. Tenta: (1) atualizar com Ctrl+Shift+R, (2) usar Chrome, ou (3) importar o áudio em .mp3/.wav.';
   subProgress(m,'❌ Erro: '+msg);
  }
  go.disabled=false;
