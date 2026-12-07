@@ -706,9 +706,45 @@ async function getPipe(model){
 async function extractAudio(a){
  var res=await fetch(a.url);var buf=await res.arrayBuffer();
  var AC=window.AudioContext||window.webkitAudioContext;
- var ac=new AC();var ab=await ac.decodeAudioData(buf);ac.close();
- var off=new OfflineAudioContext(1,Math.ceil(ab.duration*16000),16000);
- var src=off.createBufferSource();src.buffer=ab;src.connect(off.destination);src.start();
+ var ac=new AC();
+ try{
+  var ab=await ac.decodeAudioData(buf);
+  try{ac.close()}catch(_){}
+  var off=new OfflineAudioContext(1,Math.ceil(ab.duration*16000),16000);
+  var src=off.createBufferSource();src.buffer=ab;src.connect(off.destination);src.start();
+  var rnd=await off.startRendering();return rnd.getChannelData(0);
+ }catch(e){
+  try{ac.close()}catch(_){}
+  return await captureMediaAudio(a,AC);
+ }
+}
+/* fallback: captura o áudio em tempo real enquanto o vídeo toca (quando o browser não descodifica o ficheiro) */
+async function captureMediaAudio(a,AC){
+ var src=assetById(a.id);if(!src||!src.url)throw new Error('Mídia indisponível');
+ var el=document.createElement(src.type==='audio'?'audio':'video');
+ el.src=src.url;el.preload='auto';el.playsInline=true;el.setAttribute('playsinline','');el.crossOrigin='anonymous';
+ var ac=new AC();try{await ac.resume()}catch(_){}
+ var srcN=ac.createMediaElementSource(el);
+ var proc=ac.createScriptProcessor(4096,1,1);
+ var chunks=[],capturing=true;
+ proc.onaudioprocess=function(ev){if(capturing)chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)))};
+ srcN.connect(proc);
+ var g=ac.createGain();g.gain.value=0;proc.connect(g);g.connect(ac.destination);
+ var pr=document.getElementById('subProg');
+ var tick=setInterval(function(){if(pr&&el.duration)pr.textContent='🎙 A capturar o áudio em tempo real: '+Math.round(el.currentTime/Math.max(el.duration,.01)*100)+'% — não feches esta janela'},500);
+ try{await el.play()}catch(e){clearInterval(tick);throw new Error('Não foi possível reproduzir o vídeo para capturar o áudio')}
+ await new Promise(function(res){el.onended=res;el.onerror=function(){res()}});
+ clearInterval(tick);capturing=false;
+ try{proc.disconnect()}catch(_){}try{srcN.disconnect()}catch(_){}
+ try{ac.close()}catch(_){}
+ var len=chunks.length*4096;
+ if(!len)throw new Error('Não foi possível capturar o áudio do vídeo');
+ var full=new Float32Array(len);
+ for(var i=0;i<chunks.length;i++)full.set(chunks[i],i*4096);
+ var sr=ac.sampleRate;
+ var off=new OfflineAudioContext(1,Math.ceil(full.length/sr*16000),16000);
+ var b=off.createBuffer(1,full.length,sr);b.copyToChannel(full,0);
+ var s2=off.createBufferSource();s2.buffer=b;s2.connect(off.destination);s2.start();
  var rnd=await off.startRendering();return rnd.getChannelData(0);
 }
 async function genSubs(m){
