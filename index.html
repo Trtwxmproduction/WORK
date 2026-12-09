@@ -866,18 +866,18 @@ function dlSrt(){
 /* ================= ASSISTENTE IA (Claude, com a tua chave Anthropic) ================= */
 window.openAI=function(){
  var saved='';try{saved=localStorage.getItem('vibecut_ai_key')||''}catch(_){}
- var m=modal('<h3>🤖 Assistente IA — Claude & ChatGPT</h3>'+
-  '<p class="hint">Usa a tua chave de API da Anthropic (console.anthropic.com) ou da OpenAI (platform.openai.com). Fica guardada só neste navegador.</p>'+
+ var m=modal('<h3>🤖 Assistente IA — Claude, ChatGPT & Mistral</h3>'+
+  '<p class="hint">Usa a tua chave de API da Anthropic (console.anthropic.com), da OpenAI (platform.openai.com) ou da Mistral (console.mistral.ai). Fica guardada só neste navegador.</p>'+
   '<div style="display:flex;flex-direction:column;gap:8px;margin:10px 0">'+
   '<label class="hint">Fornecedor de IA</label><select id="aiProv" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+
   '<option value="claude">Claude (Anthropic)</option>'+
-  '<option value="openai">ChatGPT (OpenAI)</option></select>'+
+  '<option value="openai">ChatGPT (OpenAI)</option><option value="mistral">Mistral AI (chave grátis)</option></select>'+
   '<label class="hint">Chave de API</label><input type="password" id="aiKey" value="'+saved+'" placeholder="sk-ant-… ou sk-…" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+
   '<label class="hint">Modelo</label><select id="aiModel" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+
   '<option value="claude-sonnet-4-5-20250929">Claude Sonnet 4.5 (equilibrado)</option>'+
   '<option value="claude-haiku-4-5-20251001">Claude Haiku 4.5 (rápido)</option>'+
   '<option value="gpt-4o-mini">ChatGPT 4o mini (rápido)</option>'+
-  '<option value="gpt-4o">ChatGPT 4o (equilibrado)</option></select>'+
+  '<option value="gpt-4o">ChatGPT 4o (equilibrado)</option><option value="mistral-small-latest">Mistral Small (rápido, grátis)</option><option value="mistral-medium-latest">Mistral Medium (equilibrado)</option><option value="mistral-large-latest">Mistral Large (potente)</option></select>'+
   '<div class="brow">'+
   '<button class="btn tiny" id="aiCuts">🎬 Sugestões de cortes</button>'+
   '<button class="btn tiny" id="aiStyle">🎨 Estilo visual</button>'+
@@ -885,7 +885,7 @@ window.openAI=function(){
   '<button class="btn tiny" id="aiDesc">📝 Descrição</button></div>'+
   '<label class="hint">Pergunta personalizada (opcional)</label><textarea id="aiAsk" rows="2" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>'+
   '</div>'+
-  '<div class="brow"><button class="btn pri" id="aiGo">✨ Pedir ao Claude</button></div>'+
+  '<div class="brow"><button class="btn pri" id="aiGo">✨ Pedir à IA</button></div>'+
   '<div id="aiOut" style="display:none;margin-top:10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;font-size:13px;max-height:40vh;overflow-y:auto"></div>'+
   '<div id="aiProg" class="hint" style="display:none;margin-top:6px"></div>');
  m.querySelector('#aiGo').onclick=function(){aiAsk(m,'')};
@@ -906,17 +906,26 @@ async function aiAsk(m,instr){
  var custom=m.querySelector('#aiAsk').value.trim();
  var q=(instr||custom||'Dá-me dicas para melhorar este projeto de vídeo.');
  if(instr&&custom)q=instr+'\nPedido extra: '+custom;
- if(!key)return toast('Cola a tua chave de API Anthropic');
+ if(!key)return toast('Cola a tua chave de API do fornecedor escolhido');
  try{localStorage.setItem('vibecut_ai_key',key)}catch(_){}
  var out=m.querySelector('#aiOut'),pr=m.querySelector('#aiProg'),res;
  out.style.display='block';out.textContent='…';
- pr.style.display='block';pr.textContent='🤖 A falar com o Claude…';
+ pr.style.display='block';pr.textContent='🤖 A falar com a IA…';
  try{
   var model=m.querySelector('#aiModel').value;
   var prov=m.querySelector('#aiProv').value;
   var prompt=aiContext()+'\n\n'+q+'\n\nResponde em português, em frases curtas e práticas.';
   var data,txt;
-  if(prov==='openai'){
+  if(prov==='mistral'){
+   res=await fetch('https://api.mistral.ai/v1/chat/completions',{
+    method:'POST',
+    headers:{'content-type':'application/json','authorization':'Bearer '+key},
+    body:JSON.stringify({model:model,max_tokens:1200,messages:[{role:'user',content:prompt}]})
+   });
+   data=await res.json();
+   if(data.error)throw new Error(data.error.message||'erro da API');
+   txt=(data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content)||'';
+  }else if(prov==='openai'){
    res=await fetch('https://api.openai.com/v1/chat/completions',{
     method:'POST',
     headers:{'content-type':'application/json','authorization':'Bearer '+key},
@@ -939,7 +948,8 @@ async function aiAsk(m,instr){
   pr.style.display='none';
  }catch(e){
   out.textContent='❌ '+((e&&e.message)||e);
-  pr.textContent='Verifica a chave de API e o crédito da conta Anthropic.';
+  pr.textContent='Verifica a chave de API e o crédito da conta do fornecedor escolhido.';
  }
 }
 </script></body></html>
+
