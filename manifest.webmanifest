@@ -1,0 +1,31 @@
+{
+ "name": "VibeCut by TRTWXM",
+ "short_name": "VibeCut",
+ "description": "Editor de vídeo profissional — legendas IA, filtros, transições e exportação.",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#0c0e13",
+ "theme_color": "#0c0e13",
+ "icons": [
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  },
+  {
+   "src": "vibecut/assets/logo.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "vibecut/assets/logo64.png",
+   "sizes": "64x64",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
