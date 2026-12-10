@@ -125,6 +125,19 @@ function paintClip(ctx,c,local,W,H,alpha,K){
    if(tc.outlineOn&&tc.outline){ctx.lineWidth=Math.max(2,fs*.09);ctx.strokeStyle=tc.outline;ctx.lineJoin='round';ctx.strokeText(txt,X,Y)}
    ctx.fillText(txt,X,Y);ctx.restore();
   }
+  if(tc._words&&tc._words.length){
+   var ws2=tc._words,spw=ctx.measureText(' ').width,totW=0,iw,uw=[];
+   for(iw=0;iw<ws2.length;iw++){var ww=ctx.measureText(ws2[iw].t).width;uw.push(ww);totW+=ww+spw}
+   totW-=spw;
+   var x0=cx-totW/2;
+   for(iw=0;iw<ws2.length;iw++){
+    var act=t>=ws2[iw].s&&t<ws2[iw].e;
+    drawUnit(ws2[iw].t,x0,cy,act?1:0.72);
+    if(act){ctx.save();ctx.globalAlpha=clamp(al,0,1);ctx.fillStyle=tc._hlColor||'#ffe600';ctx.fillText(ws2[iw].t,x0,cy);ctx.restore()}
+    x0+=uw[iw]+spw;
+   }
+   ctx.restore();return;
+  }
   if(mode==='none'){
    for(j=0;j<lines.length;j++)drawUnit(lines[j],cx,cy+(j-(lines.length-1)/2)*lh,1);
   } else {
@@ -200,7 +213,7 @@ function paintClip(ctx,c,local,W,H,alpha,K){
    if(c.path&&c.path.points&&c.path.points.length){h+=pathEditorHTML(c)}
    h+='<h4>Alinhar e ordenar</h4><div class="brow"><button class="btn tiny" onclick="gAlign(\''+c.id+'\',\'h\')">Centro H</button><button class="btn tiny" onclick="gAlign(\''+c.id+'\',\'v\')">Centro V</button><button class="btn tiny" onclick="gOrder(-1)">⬆ camada</button><button class="btn tiny" onclick="gOrder(1)">⬇ camada</button><button class="btn tiny" onclick="dupSel()">⧉ duplicar</button></div>';
    h+=kfSectionHTML('g',c);
-  } else {   h+='<div class="f"><span>Texto (Enter = nova linha)</span><textarea rows="3" oninput="setP(\'t\',\''+c.id+'\',\'text\',this.value)">'+String(c.text||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</textarea></div>';   h+='<h4>Fonte</h4><div class="f"><select onchange="setP(\'t\',\''+c.id+'\',\'font\',this.value)">'+selOpt(['Montserrat, Arial','Arial','Arial Black','Georgia','Impact','Trebuchet MS','Verdana','Courier New'],c.font)+'</select></div>';
+  } else {   h+='<div class="f"><span>Texto (Enter = nova linha)</span><textarea rows="3" oninput="setP(\'t\',\''+c.id+'\',\'text\',this.value)">'+String(c.text||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</textarea></div>';   h+='<h4>Fonte</h4><div class="f"><select onchange="setP(\'t\',\''+c.id+'\',\'font\',this.value)">'+selFont(c.font)+'</select></div>';
    h+='<div class="brow"><label class="chk"><input type="checkbox"'+(c.outlineOn?' checked':'')+' onchange="setP(\'t\',\''+c.id+'\',\'outlineOn\',this.checked)"> Contorno</label><input type="color" value="'+(c.outline||'#000000')+'" oninput="setP(\'t\',\''+c.id+'\',\'outline\',this.value)"><span>Espaçamento</span><input type="range" min="-5" max="40" value="'+(c.tracking||0)+'" style="width:56px" oninput="setP(\'t\',\''+c.id+'\',\'tracking\',this.value,1)"></div>';
    h+='<div class="f"><span>Entrelinha</span><input type="range" min="0.8" max="2.5" step="0.05" value="'+(c.lineSpacing||1.25)+'" oninput="setP(\'t\',\''+c.id+'\',\'lineSpacing\',this.value,1)"></div>';
    h+='<div class="f"><span>Alinhamento</span><select onchange="setP(\'t\',\''+c.id+'\',\'align\',this.value)">'+selOpt([['left','Esquerda'],['center','Centro'],['right','Direita']],c.align||'center')+'</select></div>';
@@ -682,7 +695,11 @@ const SUB_STYLES=[
  ['amarelo','🟡 Karaokê — amarelo',{color:'#ffe600',bg:false,outlineOn:true,outline:'#000000',size:48,bold:true}],
  ['tiktok','⬜ TikTok — caixa branca',{color:'#000000',bg:true,bgColor:'#ffffff',bgAlpha:.92,size:42,bold:true}],
  ['neon','🔷 Neon — ciano',{color:'#22d3ee',bg:true,bgColor:'#001018',bgAlpha:.6,size:46,bold:true}],
- ['moda','✦ Editorial — elegante',{color:'#ffffff',bg:true,bgColor:'#111111',bgAlpha:.35,size:38,bold:true}]
+ ['moda','✦ Editorial — elegante',{color:'#ffffff',bg:true,bgColor:'#111111',bgAlpha:.35,size:38,bold:true}],
+ ['redes','📱 Redes Sociais',{color:'#ffffff',bg:true,bgColor:'#000000',bgAlpha:.6,size:46,bold:true,outlineOn:true,outline:'#000000'}],
+ ['minimalista','◻ Minimalista',{color:'#ffffff',bg:false,size:40,bold:false,outlineOn:false}],
+ ['neonverde','💚 Neon Verde',{color:'#8bd94f',bg:true,bgColor:'#001208',bgAlpha:.6,size:46,bold:true,outlineOn:true,outline:'#003300'}],
+ ['cinema2','🎥 Cinematográfico',{color:'#f5efe0',bg:false,size:40,bold:false,outlineOn:true,outline:'#000000'}]
 ];
 const NLLB={pt:'por_Latn',en:'eng_Latn',es:'spa_Latn',it:'ita_Latn',nl:'nld_Latn',de:'deu_Latn',fr:'fra_Latn',ru:'rus_Cyrl',ar:'arb_Arab',zh:'zho_Hans'};
 let transPipe=null;
@@ -825,6 +842,24 @@ async function genSubs(m){
    }
   }
   subProgress(m,'✍️ A criar as legendas…');
+  // --- detetar transcrição palavra a palavra e agrupar em legendas karaoke ---
+  var GRP_WORDS=null;
+  var wordMode=chunks.length>20&&chunks.every(function(ch){return ch.timestamp&&ch.timestamp[1]!=null&&(ch.text||'').trim().length>0&&(ch.text||'').trim().length<=12});
+  if(wordMode){
+   var groups=[],cur=[],st0=0,en0=0,g1;
+   for(g1=0;g1<chunks.length;g1++){
+    var w=chunks[g1],ws=w.timestamp[0],we=w.timestamp[1]||ws+.3,wt=(w.text||'').trim();
+    if(!cur.length){st0=ws;en0=we;cur.push({t:wt,s:ws,e:we});}
+    else{
+     var gap=ws-en0;
+     if(gap>0.55||cur.length>=7||(we-st0)>3.4){groups.push({s:st0,e:en0,words:cur});cur=[{t:wt,s:ws,e:we}];st0=ws;en0=we;}
+     else{cur.push({t:wt,s:ws,e:we});en0=we;}
+    }
+   }
+   if(cur.length)groups.push({s:st0,e:en0,words:cur});
+   GRP_WORDS=groups;
+   chunks=groups.map(function(g){return {timestamp:[g.s,g.e],text:g.words.map(function(w){return w.t}).join(' ')}});
+  }
   snapshot();
   var i3,clips=[];
   for(i3=0;i3<chunks.length;i3++){
@@ -833,6 +868,7 @@ async function genSubs(m){
    if(en<=st)en=st+2;
    var cl={id:uid(),text:txt,start:st,dur:clamp(en-st,.6,12),x:50,y:86,size:style.size,color:style.color,bg:style.bg,bgColor:style.bgColor||'#000000',bgAlpha:(style.bgAlpha!==undefined?style.bgAlpha:.55),font:'Montserrat, Arial',bold:style.bold,italic:false,align:'center',animIn:'none',animOut:'fade',animDur:.3,fadeIn:.1,fadeOut:.15,outlineOn:!!style.outlineOn,outline:style.outline||'#000000',_sub:true};
    if(customColor&&customColor.toLowerCase()!=='#ffffff')cl.color=customColor;
+   if(GRP_WORDS&&GRP_WORDS[i3])cl._words=GRP_WORDS[i3].words;
    clips.push(cl);
   }
   S.text=S.text.filter(function(c){return !c._sub});
@@ -1013,5 +1049,53 @@ function installApp(){
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
+
+/* ---------- biblioteca de fontes (pré-visualização no seletor) ---------- */
+var FONTS=[['Montserrat, Arial','Montserrat'],['Arial','Arial'],['Arial Black, Arial','Arial Black'],['Helvetica Neue, Arial','Helvetica Neue'],['Georgia, serif','Georgia'],['Times New Roman, serif','Times New Roman'],['Palatino, Georgia, serif','Palatino'],['Garamond, serif','Garamond'],['Impact, Arial','Impact'],['Trebuchet MS, Verdana','Trebuchet MS'],['Verdana, Arial','Verdana'],['Tahoma, Verdana','Tahoma'],['Courier New, monospace','Courier New'],['Consolas, monospace','Consolas'],['Comic Sans MS, cursive','Comic Sans MS'],['Brush Script MT, cursive','Manuscrita']];
+function selFont(v){var h='',i;for(i=0;i<FONTS.length;i++){h+='<option value="'+FONTS[i][0]+'"'+(v===FONTS[i][0]?' selected':'')+' style="font-family:'+FONTS[i][0]+'">'+FONTS[i][1]+'</option>'}return h}
+
+/* ---------- menu do separador Texto: novo texto, legendas IA, título ---------- */
+var _mTabText=mTab;
+mTab=function(which){
+ if(which==='text'){
+  modal('<h3>🅣 Texto</h3>'+
+   '<button class="btn wide" onclick="closeModal();addText()">＋ Novo texto</button>'+
+   '<button class="btn wide pri" onclick="closeModal();openSubtitles()">🗣 Legendas automáticas (IA)</button>'+
+   '<button class="btn wide" onclick="closeModal();openTitles()">🎬 Título de abertura</button>');
+  return;
+ }
+ _mTabText(which);
+};
+
+/* ---------- títulos de abertura ---------- */
+var TITLE_TPL=[['pop','💥 Pop moderno'],['cinema','🎬 Cinematográfico'],['typewriter','⌨ Máquina de escrever'],['slide','⬆ Deslizar para cima'],['lower','📺 Faixa inferior'],['marca','✦ Marca de água']];
+function openTitles(){
+ var saved=null;try{saved=JSON.parse(localStorage.getItem('vibecut_title_style')||'null')}catch(_){}
+ var opts='',i;for(i=0;i<TITLE_TPL.length;i++)opts+='<option value="'+TITLE_TPL[i][0]+'"'+(saved&&saved.tpl===TITLE_TPL[i][0]?' selected':'')+'>'+TITLE_TPL[i][1]+'</option>';
+ modal('<h3>🎬 Título de abertura</h3>'+
+  '<div class="f"><span>Texto</span><input id="tTitle" style="width:100%;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px" value="O SEU TÍTULO"></div>'+
+  '<div class="f"><span>Modelo</span><select id="tTpl" style="width:100%;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">'+opts+'</select></div>'+
+  '<div class="f"><span>Duração (segundos)</span><input type="number" id="tDur" min="1" max="10" step="0.5" style="width:100%;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px" value="'+(saved&&saved.dur?saved.dur:3)+'"></div>'+
+  '<label class="chk"><input type="checkbox" id="tKeep" checked> Guardar este estilo para os próximos vídeos</label>'+
+  '<button class="btn wide pri" onclick="makeTitle()">✨ Criar no início do vídeo</button>');
+}
+function makeTitle(){
+ var txt=(($('tTitle')||{}).value||'').trim()||'O SEU TÍTULO';
+ var tpl=($('tTpl')||{}).value||'pop';
+ var dur=clamp(parseFloat(($('tDur')||{}).value)||3,1,10);
+ var keep=($('tKeep')||{}).checked;
+ snapshot();
+ var base={id:uid(),text:txt,start:.2,dur:dur,x:50,y:50,size:56,color:'#ffffff',font:'Montserrat, Arial',bold:true,italic:false,align:'center',bg:false,bgColor:'#000000',bgAlpha:.55,fadeIn:.25,fadeOut:.35,animIn:'fade',animOut:'fade',animDur:.6,animMode:'none',stagger:.06,tracking:2,lineSpacing:1.25,outlineOn:false,outline:'#000000',kf:{},blend:'normal'};
+ if(tpl==='pop')Object.assign(base,{size:64,font:'Arial Black, Arial',animIn:'zoom',animMode:'char',stagger:.05,animDur:.5});
+ else if(tpl==='cinema')Object.assign(base,{size:54,font:'Georgia, serif',bold:false,tracking:8,animDur:.9,animMode:'line',stagger:.2});
+ else if(tpl==='typewriter')Object.assign(base,{font:'Courier New, monospace',animMode:'char',stagger:.07,animDur:.15});
+ else if(tpl==='slide')Object.assign(base,{size:56,y:58,animIn:'slideU',animMode:'word',stagger:.08});
+ else if(tpl==='lower')Object.assign(base,{size:30,x:24,y:80,align:'left',bg:true,animMode:'none'});
+ else if(tpl==='marca')Object.assign(base,{size:30,color:'#00d4c8',y:92,animMode:'none'});
+ if(keep){try{localStorage.setItem('vibecut_title_style',JSON.stringify({tpl:tpl,dur:dur}))}catch(_){}}
+ S.text.push(base);S.sel={kind:'t',id:base.id};try{seek(0)}catch(_){}
+ saveLS();renderTL();renderInsp();closeModal();toast('🎬 Título criado no início do vídeo');
+}
+
 </script></body></html>
 
