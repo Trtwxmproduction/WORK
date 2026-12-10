@@ -92,7 +92,7 @@ function paintClip(ctx,c,local,W,H,alpha,K){
   }
   if(tc.fadeIn&&local<tc.fadeIn)al*=local/tc.fadeIn;
   if(tc.fadeOut&&(tc.dur-local)<tc.fadeOut)al*=(tc.dur-local)/tc.fadeOut;
-  var fs=tc.size*k*(tc.animIn==='zoom'&&local<ad?1+.25*(1-ease(local/ad)):0);
+  var fs=tc.size*k*(tc.animIn==='zoom'&&local<ad?1+.25*(1-ease(local/ad)):1);
   var lines=String(tc.text||'').split(String.fromCharCode(10)),lh=fs*(tc.lineSpacing||1.25);
   var cx=tc.x/100*W+tx,cy=tc.y/100*H+dy+ty;
   ctx.save();
