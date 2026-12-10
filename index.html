@@ -854,8 +854,8 @@ async function genSubs(m){
 function clearSubs(m){
  snapshot();S.text=S.text.filter(function(c){return !c._sub});
  SUB_STATE.clips=[];saveLS();renderTL();renderInsp();
- m.querySelector('#subSrt').style.display='none';m.querySelector('#subClear').style.display='none';
- subProgress(m,'Legendas removidas');
+ var sb2=document.getElementById('srtBtn');if(sb2)sb2.style.display='none';
+ closeModal();toast('Legendas removidas');;
 }
 function srtTime(t){var h=Math.floor(t/3600),mn=Math.floor((t%3600)/60),s=Math.floor(t%60),ms=Math.round((t-Math.floor(t))*1000);
  function p(n,l){n=''+n;while(n.length<(l||2))n='0'+n;return n}return p(h)+':'+p(mn)+':'+p(s)+','+p(ms,3)}
