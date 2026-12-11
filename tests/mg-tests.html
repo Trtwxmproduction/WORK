@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<title>VibeCut — Testes automatizados do motor de animação</title>
+<style>body{background:#0c0e13;color:#e8ecf4;font-family:monospace;padding:20px}.ok{color:#3ddc84}.fail{color:#ff5a6a}h1{font-size:16px}div{margin:4px 0}</style>
+</head>
+<body>
+<h1>VibeCut — testes do motor de animação (vibecut-motion-core.js)</h1>
+<div id="out"></div>
+<script src="../vibecut-motion-core.js"></script>
+<script>
+'use strict';
+var out = document.getElementById('out'), pass = 0, fail = 0;
+function T(name, cond) {
+  if (cond) { pass++; out.innerHTML += '<div class="ok">✔ ' + name + '</div>'; }
+  else { fail++; out.innerHTML += '<div class="fail">✘ ' + name + '</div>'; }
+}
+function near(a, b, eps) { return Math.abs(a - b) <= (eps || 1e-9); }
+
+/* ---- interpolação de keyframes ---- */
+var tr = [{ t: 0, v: 0, e: 'linear' }, { t: 2, v: 100, e: 'linear' }];
+T('linear no meio = 50', near(VC.evalKF(tr, 1), 50));
+T('hold antes do 1.º keyframe', near(VC.evalKF([{ t: 1, v: 5 }, { t: 2, v: 9 }], 0.5), 5));
+T('hold depois do último keyframe', near(VC.evalKF([{ t: 0, v: 5 }, { t: 1, v: 9 }], 3), 9));
+T('ease-out a 50% = 0.75', near(VC.easeVal('out', .5), .75));
+T('ease-in a 50% = 0.25', near(VC.easeVal('in', .5), .25));
+T('ease-in-out a 50% = 0.5', near(VC.easeVal('io', .5), .5));
+T('bilinear em 25% com ease-out', near(VC.evalKF([{ t: 0, v: 0, e: 'linear' }, { t: 4, v: 100, e: 'out' }], 1), 25 * VC.easeVal('out', .25)));
+
+/* ---- curvas Bézier ---- */
+T('bézier em 0 = 0', near(VC.cubicBezier([0.4, 0, 0.6, 1], 0), 0));
+T('bézier em 1 = 1', near(VC.cubicBezier([0.4, 0, 0.6, 1], 1), 1));
+T('bézier simétrica em 0.5 = 0.5', near(VC.cubicBezier([0.4, 0, 0.6, 1], .5), .5, 1e-6));
+T('bézier é determinística (mesmo valor em chamadas repetidas)',
+  VC.cubicBezier([0.25, 0.1, 0.25, 1], 0.3) === VC.cubicBezier([0.25, 0.1, 0.25, 1], 0.3));
+
+/* ---- criar / editar keyframes ---- */
+var t2 = VC.setKF(null, 1, 10, 'out'); t2 = VC.setKF(t2, 2, 20); t2 = VC.setKF(t2, 1.5, 15);
+T('setKF cria 3 keyframes', t2.length === 3);
+t2 = VC.setKF(t2, 1, 11, 'in');
+T('setKF substitui no mesmo tempo', t2.filter(function (k) { return k.t === 1; })[0].v === 11);
+T('removeKF remove', VC.removeKF(t2, 1).length === 2);
+T('track fica ordenado', VC.setKF([{ t: 2, v: 0 }], 0, 5)[0].t === 0);
+
+/* ---- caminhos de movimento ---- */
+var p1 = VC.evalPath([{ x: 0, y: 0 }, { x: 100, y: 0 }], .5);
+T('caminho linear: ponto médio', near(p1.x, 50) && near(p1.y, 0));
+T('caminho: orientação horizontal = 0°', near(p1.ang, 0));
+T('caminho vertical: ângulo 90°', near(Math.round(VC.evalPath([{ x: 0, y: 0 }, { x: 0, y: 100 }], .5).ang), 90));
+var p3 = VC.evalPath([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }], .5);
+T('caminho com 2 segmentos: meio do 1.º', near(p3.x, 100) && near(p3.y, 0));
+var p4 = VC.evalPath([{ x: 0, y: 0 }, { x: 100, y: 0 }], 2);
+T('caminho: p fora do intervalo é limitado', near(p4.x, 100));
+
+/* ---- migração de projetos legados ---- */
+var legacy = { video: [{ id: '1', dur: 2 }], audio: [{ id: '2' }], text: [{ id: '3' }] };
+VC.migrateProject(legacy);
+T('projeto legado: video ganha kf', legacy.video[0].kf && typeof legacy.video[0].kf === 'object');
+T('projeto legado: graphics criado vazio', Array.isArray(legacy.graphics) && legacy.graphics.length === 0);
+T('projeto legado: texto ganha animMode', legacy.text[0].animMode === 'none');
+T('dados existentes preservados', legacy.video[0].dur === 2 && legacy.text[0].id === '3');
+
+/* ---- dados mal formados ---- */
+var bad = { video: [null, { kf: 'corrupto', dur: 1 }], graphics: 'oops' };
+var ok = true;
+try { VC.migrateProject(bad); } catch (e) { ok = false; }
+T('migração não lança erros com dados mal formados', ok);
+T('kf corrupto reposto a objeto', bad.video[1].kf && typeof bad.video[1].kf === 'object' && !Array.isArray(bad.video[1].kf));
+T('graphics mal formado reposto a array', Array.isArray(bad.graphics));
+
+/* ---- save/reopen round-trip com keyframes ---- */
+var proj = {
+  aspect: '9:16',
+  video: [{ id: 'v1', dur: 3, kf: { opacity: [{ t: 0, v: 0, e: 'out' }, { t: 1, v: 1, e: 'out' }] } }],
+  audio: [{ id: 'a1', start: 0, dur: 3, beats: [0.5, 1.5] }],
+  text: [{ id: 't1', start: 0, dur: 2, animMode: 'char', stagger: 0.05 }],
+  graphics: [{ id: 'g1', type: 'rect', start: 0, dur: 3, kf: { x: [{ t: 0, v: -20, e: 'out' }, { t: .5, v: 0, e: 'out' }] } }]
+};
+var round = JSON.parse(JSON.stringify(proj));
+VC.migrateProject(round);
+T('round-trip: keyframes de opacidade preservados', round.video[0].kf.opacity.length === 2);
+T('round-trip: beats preservados', round.audio[0].beats.length === 2);
+T('round-trip: stagger preservado', round.text[0].stagger === 0.05);
+T('round-trip: kf de gráfico preservado', round.graphics[0].kf.x.length === 2);
+T('round-trip: interpolação idêntica após reopen',
+  VC.evalKF(proj.video[0].kf.opacity, .5) === VC.evalKF(round.video[0].kf.opacity, .5));
+
+/* ---- avisos de exportação ---- */
+var w = VC.exportWarnings({ text: [{ kf: { volume: [{ t: 0, v: 1 }] } }] });
+T('aviso: volume animado em texto', w.length === 1);
+T('sem avisos num projeto normal', VC.exportWarnings({ video: [{ kf: { opacity: [{ t: 0, v: 1 }] } }] }).length === 0);
+
+/* ---- resultado ---- */
+out.innerHTML += '<div style="margin-top:14px"><b class="' + (fail ? 'fail' : 'ok') + '">' + pass + ' passaram, ' + fail + ' falharam</b></div>';
+</script>
+</body>
+</html>
