@@ -1519,6 +1519,11 @@ function setMTab(t){
    });
   });
   add('del','Apagar',function(){delSel()},'dan');
+  add('filter','Filtros',function(){ vcOpenFilters() });
+  add('tune','Ajustar',function(){ setMTab('ajustar'); });
+  add('uhd','UHD',function(){ setMTab('uhd'); });
+  add('fx','Efeitos',function(){ setMTab('efeitos'); });
+  add('text','Texto',function(){ setMTab('texto'); });
  } else if(t==='filtros'){
   add('filter','Filtros',function(){ openMSheet('Filtros',function(){
     var h='<div class="sw" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">',k;
@@ -1562,6 +1567,14 @@ function setMTab(t){
  }
 }
 function vcSetFilter(btn,k){ var q=mSelV();if(!q)return; q.filter=k;renderTL(); var bs=btn.parentNode.querySelectorAll('button'),i;for(i=0;i<bs.length;i++)bs[i].style.borderColor='';btn.style.borderColor='#00d4c8';toast('🎨 Filtro: '+k) }
+function vcOpenFilters(){
+ if(!mSelV())return;
+ openMSheet('Filtros',function(){
+  var h='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">',k;
+  for(k=0;k<FILTER_KEYS.length;k++)h+='<button class="btn" style="text-align:left" onclick="vcSetFilter(this,\''+FILTER_KEYS[k]+'\')">'+FILTER_KEYS[k]+'</button>';
+  return h+'</div>';
+ });
+}
 function openMSheet(title,build){
  var html=build();
  if(html===undefined||html===null)return;
