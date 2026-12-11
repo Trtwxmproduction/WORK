@@ -1307,6 +1307,8 @@ MCSS.textContent=[
 ' body.vcm #mtabs{display:none}',
 ' body.vcm #vsplit{display:none}',
 ' body.vcm #mclip{display:none}',
+' body.vcm header .btn[onclick="saveProject()"],body.vcm header .btn[onclick="openExport()"],body.vcm #openPrj{display:none!important}',
+' body.vcm .vcm-imp{background:#00d4c8;color:#04211f;border-color:#00d4c8;font-weight:800;border-radius:99px}',
 ' body.vcm #stage{justify-content:flex-start}',
 ' body.vcm canvas#cv{flex:0 1 auto;min-height:0}',
 ' body.vcm .pctl{flex:0 0 auto;position:relative;z-index:30;margin-top:2px}',
@@ -1353,6 +1355,8 @@ function buildMTop(){
  var back=document.createElement('button');back.className='btn vcm-el';back.style.cssText='background:none;border:none;padding:4px';back.innerHTML=VC_SVG.back;back.onclick=function(){ if(document.body.classList.contains('tladv')){document.body.classList.remove('tladv')} else closeMSheet(); };
  hd.insertBefore(back,hd.firstChild);
  var right=hd.children[hd.children.length-1];
+ var imp=document.createElement('button');imp.className='btn vcm-el vcm-imp';imp.textContent='＋ Importar mídia';imp.onclick=function(){document.getElementById('file').click()};
+ var inst=document.createElement('button');inst.className='btn vcm-el';inst.textContent='📲 Instalar app';inst.onclick=function(){installApp()};
  var save=document.createElement('button');save.className='btn vcm-el vcm-save';save.textContent='Salvar';save.onclick=function(){saveProject()};
  var menu=document.createElement('button');menu.className='btn vcm-el';menu.style.cssText='background:none;border:none;color:#fff';menu.innerHTML=VC_SVG.dots;
  menu.onclick=function(){
@@ -1362,7 +1366,7 @@ function buildMTop(){
    '<button class="btn wide" onclick="closeModal();openShortcuts()">⚙ Definições e atalhos</button>'+
    '<button class="btn wide" onclick="closeModal();installApp()">📲 Instalar app no telemóvel</button></div>');
  };
- right.insertBefore(save,right.firstChild);right.insertBefore(menu,save);
+ right.insertBefore(inst,right.firstChild);right.insertBefore(imp,inst);right.insertBefore(save,imp);right.insertBefore(menu,save);
 }
 /* ---- reprodução sempre visível: progresso + ecrã inteiro ---- */
 function buildMPlay(){
@@ -1413,6 +1417,7 @@ function renderMStrip(){
  var strip=$('mstrip');if(!strip)return;
  var h='<button class="madd" onclick="document.getElementById(\'file\').click()" title="Adicionar mídia">＋</button>';
  h+='<button class="mcapa" onclick="vcCapa()">✏<span>Capa</span></button>';
+ h+='<button class="mcapa" onclick="mTab(\'lib\')">🎞<span>Mídia</span></button>';
  var L=layoutV(),i;
  for(i=0;i<S.video.length;i++){
   (function(c,idx){
@@ -1641,6 +1646,18 @@ function initMobileUI(){
  if(!MQ.matches)return;
  buildMTop();buildMPlay();buildMBig();buildMStrip();buildMBeautyPanels();buildMTabs();
  renderMStrip();
+ /* ao importar um vídeo, coloca-o logo na timeline para se ver imediatamente */
+ var _imp=window.importFile;
+ window.importFile=function(f){
+  var antes=S.video.length;
+  _imp(f);
+  setTimeout(function(){
+   if(S.video.length===antes&&S.assets.length){
+    var a=S.assets[S.assets.length-1];
+    if(a&&a.type==='video'&&!a.off){addVideoClip(a.id);toast('🎬 Vídeo adicionado à timeline');}
+   }
+  },250);
+ };
 }
 if(MQ.matches){
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initMobileUI);else initMobileUI();
