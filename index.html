@@ -1133,7 +1133,8 @@ function installApp(){
    window.addEventListener('orientationchange',function(){setTimeout(reclamp,150)});
    if(window.ResizeObserver){try{new ResizeObserver(reclamp).observe($('stage')||vs)}catch(_){}}
   }
-document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 
 /* ---------- biblioteca de fontes (pré-visualização no seletor) ---------- */
